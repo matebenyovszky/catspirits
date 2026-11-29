@@ -1,10 +1,11 @@
 /// <reference types="vite/client" />
+import { createVisionWorker, type Delegate } from './webnn/factory';
 import visionRuntimeUrl from "@mediapipe/tasks-vision?url";
 import { createPoseImageInput } from './PoseImageInput';
 import type { PoseFrame } from "./types";
 
 export type PoseWorkerMessage =
-  | { type: "ready"; delegate: "GPU" | "CPU" }
+  | { type: "ready"; delegate: Delegate; accelerator?: "NPU" | "GPU" }
   | { type: "frame"; id: number; frame: PoseFrame }
   | { type: "input-error"; id: number; message: string }
   | { type: "error"; message: string };
@@ -76,7 +77,8 @@ export function poseWorkerMain(loadRuntime: (url: string) => Promise<typeof impo
   };
 }
 
-export function createPoseWorker(delegate: "GPU" | "CPU"): Worker {
+export function createPoseWorker(delegate: Delegate): Worker {
+  if (delegate === 'WebNN') return createVisionWorker({ body:true });
   // Keep the native import in generated worker source: Vite dev otherwise adds
   // an injectQuery helper from the UI module, which does not exist in the worker.
   const source = `(${poseWorkerMain.toString()})(url => import(url), ${createPoseImageInput.toString()})`;

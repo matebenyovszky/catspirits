@@ -48,3 +48,6 @@ https://blog.sbb.berlin/diesen-kuss-der-ganzen-welt-beethoven-ausstellung/
 First-movement score, page 1:
 https://www.mutopiaproject.org/ftp/BeethovenLv/O67/Symphony5_1/Symphony5_1-a4.pdf
 The Catspirits arrangement is programmed for locally synthesized lead and bass. Its implementation is covered by the repository MIT licence. All audio is generated at playback.
+
+WebNN editions of the Google hand and pose models
+In November 2026 Catspirits converted the graphs of the pinned Apache-2.0 models listed above to WebNN recipes. They change the graph layout, expand sparse constants and omit the unused body segmentation output. The worker reads the original learned parameters directly from the unmodified bundles. Reproduction: scripts/export-webnn.py. The same upstream model notices and Apache-2.0.txt apply.

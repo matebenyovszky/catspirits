@@ -38,7 +38,7 @@ A helyi publikálási parancs `npm run deploy:cloudflare`; a feltöltés nélkü
 
 ## Kamera és mentés
 
-A CatSpirits megnyitásakor engedélyezd a kamerát. Minden játékhoz szükség van rá. A Cyber Jumperben a **Testkalibrálás** után állj egyenesen úgy, hogy a vállad és a csípőd látszódjon. Kalibrálás után ugrással, lehajolással és oldalra dőléssel játszhatsz. A böngésző helyben dolgozza fel a képet, a képkockák az eszközödön maradnak. Az első indításkor a MediaPipe és a kéz- és testkövető modellek erről az oldalról töltődnek le. A kamerához HTTPS vagy localhost szükséges.
+A CatSpirits megnyitásakor engedélyezd a kamerát. Minden játékhoz szükség van rá. A Cyber Jumperben a **Testkalibrálás** után állj egyenesen úgy, hogy a vállad és a csípőd látszódjon. Kalibrálás után ugrással, lehajolással és oldalra dőléssel játszhatsz. A böngésző helyben dolgozza fel a képet, a képkockák az eszközödön maradnak. A kamera előnézetében látszik a kéz- és testkövetés aktív módja. A WebNN NPU-t kér az eszközválasztást támogató böngészőkben. A gyorsítási preferenciákat használó változatokban a böngésző választ hardvert. A WebNN, a GPU-s és a CPU-s tartalék útvonal ugyanazokkal a Google-modellsúlyokkal dolgozik. A kard színes gyűrűinek elkülönítését a WebNN is gyorsíthatja. A követéshez szükséges fájlok erről az oldalról töltődnek le. A kamerához HTTPS vagy localhost szükséges.
 
 A mentés saját `catspirits.cyber-jumper.v1` kulcsot használ, az eredeti app mentését nem módosítja. A localhost és a majdani catspirits.com külön böngészős mentést kap. Nincs fiók, mérés, szerveres ranglista vagy felhőmentés.
 
@@ -52,7 +52,7 @@ A kardkövetés helyben fut, és játék közben a közös kamerát használja. 
 
 A saját kód [MIT-licencű](LICENSE). A Three.js, MediaPipe és a Google test- és kézkövető modelljei saját licencekkel rendelkezik; a [külső licencek tájékoztatója](public/licenses/THIRD-PARTY-NOTICES.txt) és teljes szövege a webes buildben is elérhető. A kamera futtatókörnyezete és modellje ugyanerről a webhelyről töltődik le, külső CDN-kérés nélkül. A képkockák helyben maradnak. A Cloudflare tárhely és botvédelem IP-címet, technikai kérésadatokat és biztonsági sütiket kezelhet; ezt a játék adatvédelmi menüje is jelzi.
 
-Játék közben legfeljebb 60, menüben 30 renderfrissítés történik másodpercenként. Háttérbe kerülő oldalon a renderelés, kamera és hang leáll. A grafikai rajzpuffer körülbelül 1080p képpontra korlátozott. Az aktív testkövetés ettől még használ CPU/GPU-t és akkumulátort.
+Játék közben legfeljebb 60, menüben 30 renderfrissítés történik másodpercenként. Háttérbe kerülő oldalon a renderelés, kamera és hang leáll. A grafikai rajzpuffer körülbelül 1080p képpontra korlátozott. Az aktív testkövetés számítási kapacitást és akkumulátort használ.
 
 [Biztonsági hibák privát bejelentése](SECURITY.md) · [Ellenőrzés és korlátai](docs/security-review.md).
 

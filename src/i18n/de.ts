@@ -443,6 +443,8 @@ export const german: Record<string, string> = {
   'Nem látok követhető testpontokat. Nézz a kamerába, és ellenőrizd a megvilágítást.': 'Keine erkennbaren Körperpunkte gefunden. Schau zur Kamera und prüfe die Beleuchtung.',
   'Nincs friss kamerakép; a mozgásvezérlés szünetel.': 'Keine neuen Kamerabilder; die Bewegungssteuerung pausiert.',
   'A testkövetés leállt. Indítsd újra a kamerát; ha ismétlődik, frissítsd a böngészőt és kapcsold be a hardveres gyorsítást.': 'Die Bewegungserkennung wurde gestoppt. Starte die Kamera neu. Falls das erneut passiert, aktualisiere den Browser und aktiviere die Hardwarebeschleunigung.',
+  'A kamerakövetés újraindul ({mode})…': 'Kameraerkennung wird neu gestartet ({mode})…',
+  'A kamerakövetés {mode}-módban folytatódik.': 'Die Kameraerkennung läuft im {mode}-Modus weiter.',
   'A GPU-s követés megszakadt; újraindítás CPU-módban…': 'Die GPU-Erkennung wurde unterbrochen; Neustart im CPU-Modus…',
   'A kamerakövetés CPU-módban folytatódik.': 'Die Bewegungserkennung läuft im CPU-Modus weiter.',
   'A testkövető még nem áll készen.': 'Die Bewegungserkennung ist noch nicht bereit.',

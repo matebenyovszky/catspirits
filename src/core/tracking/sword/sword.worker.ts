@@ -1,19 +1,26 @@
 import { FourRingWandDetector } from './FourRingWandDetector';
 import { WasmColorComponents } from './WasmColorComponents';
-let backend = 'JavaScript';
+import { WebNNFoil } from './WebNNFoil';
+import { PinkGreenComponents } from './PinkGreenComponents';
+
+const foil = new WebNNFoil();
+const js = new PinkGreenComponents();
 let wasmComponents: WasmColorComponents | undefined;
-// Compile once before processing the first image; no mid-track state reset.
-// Unsupported WASM / failed asset loading preserves the tested JS path.
-const ready = WasmColorComponents.create(undefined, true).then(components => {
-  backend = 'WASM'; wasmComponents = components; return new FourRingWandDetector(components);
-}).catch(() => new FourRingWandDetector());
+let components: PinkGreenComponents | WasmColorComponents = js;
+const ready = WasmColorComponents.create(undefined, true).then(wasm => { wasmComponents = wasm; }).catch(() => {});
+const detector = new FourRingWandDetector({
+  prepare: (pixels,w,h) => components.prepare(pixels,w,h),
+  components: region => components.components(region),
+});
 const canvas = new OffscreenCanvas(1, 1);
 const context = canvas.getContext('2d', { willReadFrequently: true })!;
 let directPixels = new Uint8ClampedArray(0);
 self.onmessage = async (event: MessageEvent<{ bitmap?: ImageBitmap; frame?: VideoFrame; timestampMs: number; nativePixels?: boolean }>) => {
   const { bitmap, frame, timestampMs, nativePixels = true } = event.data;
   try {
-    const detector = await ready;
+    await ready;
+    components = wasmComponents ?? js;
+    let backend = wasmComponents ? "WASM" : "JavaScript";
     const start = performance.now();
     let pixels: Uint8ClampedArray, width: number, height: number, transport = 'bitmap-canvas';
     let prepared = false;
@@ -22,8 +29,9 @@ self.onmessage = async (event: MessageEvent<{ bitmap?: ImageBitmap; frame?: Vide
       // copyTo still copies/converts pixels; it is NOT zero-copy or sensor time.
       try {
         width = frame.visibleRect!.width; height = frame.visibleRect!.height;
-        if (width !== frame.displayWidth || height !== frame.displayHeight) throw new Error('Non-square pixels or transformed frame');
-        if (wasmComponents) {
+        const orientation = frame as VideoFrame & { rotation?: number; flip?: boolean };
+        if (width !== frame.displayWidth || height !== frame.displayHeight || orientation.rotation || orientation.flip) throw new Error('Non-square pixels or transformed frame');
+        if (!foil.ready(width,height) && wasmComponents) {
           let format: string;
           try { format = await wasmComponents.readVideoFrame(frame, nativePixels); }
           catch { format = await wasmComponents.readVideoFrame(frame, false); }
@@ -55,6 +63,13 @@ self.onmessage = async (event: MessageEvent<{ bitmap?: ImageBitmap; frame?: Vide
       pixels = context.getImageData(0, 0, width, height).data;
     }
     const readbackMs = performance.now() - start;
+    if (!prepared && foil.ready(width,height)) {
+      const labels = await foil.labels(pixels!);
+      if (labels) {
+        js.prepareMask(labels,width,height);
+        components = js; prepared = true; backend = foil.backend;
+      }
+    }
     const result = prepared ? detector.detectPrepared(width, height, timestampMs) : detector.detect(pixels!, width, height, timestampMs);
     self.postMessage({ ...result, timestampMs, readbackMs, transport, backend, processingMs: performance.now() - start });
   } catch (error) {

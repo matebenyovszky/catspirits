@@ -1,3 +1,4 @@
+import type { Delegate } from './webnn/factory';
 import { createTrackingOverlay, type TrackingOverlay } from './TrackingOverlay';
 import { createPoseWorker, type PoseWorkerMessage } from "./pose.worker";
 import type { PoseFrame } from "./types";
@@ -7,7 +8,8 @@ import { videoFrameKey } from './videoFrameKey';
 export type TrackingStatus = {
   state: "idle" | "loading" | "tracking" | "error";
   message: string;
-  delegate?: "GPU" | "CPU";
+  delegate?: Delegate;
+  accelerator?: "NPU" | "GPU";
   fps?: number;
   inferenceMs?: number;
   latencyMs?: number;
@@ -38,7 +40,8 @@ type Session = {
   running: boolean;
   inFlight: boolean;
   pendingId: number;
-  delegate: "GPU" | "CPU";
+  delegate: Delegate;
+  accelerator?: "NPU" | "GPU";
   recovering: boolean;
   lastCaptureAt: number;
   lastVideoTime: number;
@@ -61,7 +64,7 @@ type Session = {
 
 const STALE_POSE_MS = 600;
 const INFERENCE_TIMEOUT_MS = 5000;
-const FIRST_GPU_FRAME_TIMEOUT_MS = 15000;
+const FIRST_ACCELERATED_FRAME_TIMEOUT_MS = 15000;
 const INITIALIZATION_TIMEOUT_MS = 45000;
 
 function abortError(): DOMException { return new DOMException("A kamerakövetés leállt.", "AbortError"); }
@@ -160,20 +163,14 @@ export class CameraPoseTracker {
       if (!this.isCurrent(session)) return;
       if (this.options.overlay !== false) session.overlay = createTrackingOverlay(this.video);
       this.callbacks.onStatus({ state: "loading", message: `${session.cameraLabel} megnyitva. Testkövető modell betöltése…`, cameraLabel: session.cameraLabel });
-      try { await this.initializeWorker(session, "GPU"); }
-      catch (error) {
-        if (!this.isCurrent(session)) return;
-        session.fallbackReason = error instanceof Error ? error.message : String(error);
-        console.warn("Camera tracking: GPU initialization failed; using CPU.", error);
-        this.callbacks.onStatus({ state: "loading", message: "A GPU-s követés nem indult el; CPU-mód betöltése…", delegate: "CPU" });
-        await this.initializeWorker(session, "CPU");
-      }
+      const preferred = 'ml' in navigator ? 'WebNN' : 'GPU';
+      await this.startAvailableWorker(session, preferred);
       if (!this.isCurrent(session)) return;
       session.running = true;
       session.lastResultAt = session.lastVideoAt = performance.now();
       session.fpsStartedAt = session.lastResultAt;
       session.watchdog = setInterval(() => this.watchdog(session), 250);
-      this.callbacks.onStatus({ state: "tracking", message: "A testkövető bemelegszik…", delegate: session.delegate, warmingUp: true });
+      this.callbacks.onStatus({ state: "tracking", message: "A testkövető bemelegszik…", delegate: session.delegate, accelerator: session.accelerator, warmingUp: true });
       this.schedule(session);
     } catch (error) {
       if (this.isCurrent(session)) this.fail(session, cameraError(error));
@@ -189,7 +186,20 @@ export class CameraPoseTracker {
 
   private isCurrent(session: Session): boolean { return this.session === session && !session.abort.signal.aborted; }
 
-  private async initializeWorker(session: Session, delegate: "GPU" | "CPU"): Promise<void> {
+  private async startAvailableWorker(session: Session, first: Delegate): Promise<void> {
+    const order: Delegate[] = ['WebNN', 'GPU', 'CPU'];
+    for (const delegate of order.slice(order.indexOf(first))) {
+      if (!this.isCurrent(session)) return;
+      try { await this.initializeWorker(session, delegate); return; }
+      catch (error) {
+        if (delegate === 'CPU' || !this.isCurrent(session)) throw error;
+        session.fallbackReason = error instanceof Error ? error.message : String(error);
+        console.warn(`Camera tracking: ${delegate} unavailable.`, error);
+      }
+    }
+  }
+
+  private async initializeWorker(session: Session, delegate: Delegate): Promise<void> {
     session.worker?.terminate();
     releaseInference(session);
     session.inFlight = false;
@@ -197,6 +207,7 @@ export class CameraPoseTracker {
     const worker = this.workerFactory(delegate);
     session.worker = worker;
     session.delegate = delegate;
+    session.accelerator = undefined;
     let ready = false;
     const initialized = new Promise<void>((resolve, reject) => {
       const failed = (error: unknown) => {
@@ -211,7 +222,7 @@ export class CameraPoseTracker {
       worker.onmessage = (event: MessageEvent<PoseWorkerMessage>) => {
         if (!this.isCurrent(session) || session.worker !== worker) return;
         const result = event.data;
-        if (result.type === "ready") { ready = true; resolve(); }
+        if (result.type === "ready") { session.accelerator = result.accelerator; ready = true; resolve(); }
         else if (result.type === "input-error" && result.id === session.pendingId) {
           session.nativeInput = false; session.inFlight = false; releaseInference(session);
           this.captureLatest(session, performance.now());
@@ -320,7 +331,7 @@ export class CameraPoseTracker {
     if (now - session.lastStatusAt >= 500) {
       session.lastStatusAt = now;
       this.callbacks.onStatus({
-        state: "tracking", delegate: session.delegate, fps: session.fps, inferenceMs: frame.inferenceMs,
+        state: "tracking", delegate: session.delegate, accelerator: session.accelerator, fps: session.fps, inferenceMs: frame.inferenceMs,
         latencyMs: now - frame.timestampMs, fallbackReason: session.fallbackReason,
         captureMs: session.captureMs, inputSize: session.inputSize,
         cameraFps: session.stream?.getVideoTracks?.()[0]?.getSettings?.().frameRate,
@@ -351,17 +362,17 @@ export class CameraPoseTracker {
     }
     if (now - session.lastResultAt > STALE_POSE_MS && !session.clearedStalePose) {
       this.clearPose(session);
-      this.callbacks.onStatus({ state: "tracking", delegate: session.delegate, warmingUp: !session.hasResult,
+      this.callbacks.onStatus({ state: "tracking", delegate: session.delegate, accelerator: session.accelerator, warmingUp: !session.hasResult,
         message: session.hasResult ? "Nincs friss kamerakép; a mozgásvezérlés szünetel." : "A testkövető bemelegszik…" });
     }
     // Initial GPU shader/model setup can exceed the steady-state watchdog.
     // Give only the first GPU frame extra time; never apply that old pose.
-    const timeout = session.delegate === "GPU" && !session.hasResult ? FIRST_GPU_FRAME_TIMEOUT_MS : INFERENCE_TIMEOUT_MS;
-    if (session.inFlight && now - session.lastCaptureAt > timeout) void this.recover(session, `GPU inference did not respond within ${timeout / 1000} seconds.`);
+    const timeout = session.delegate !== "CPU" && !session.hasResult ? FIRST_ACCELERATED_FRAME_TIMEOUT_MS : INFERENCE_TIMEOUT_MS;
+    if (session.inFlight && now - session.lastCaptureAt > timeout) void this.recover(session, `${session.delegate} inference did not respond within ${timeout / 1000} seconds.`);
     else if (!session.inFlight && now - session.lastVideoAt > INFERENCE_TIMEOUT_MS) this.fail(session, `${session.cameraLabel || "A kamera"} nem küld friss képet. Ellenőrizd a kamerát, majd indítsd újra a követést.`);
   }
 
-  private async recover(session: Session, reason = "GPU inference did not respond within 5 seconds."): Promise<void> {
+  private async recover(session: Session, reason: string): Promise<void> {
     if (!this.isCurrent(session) || session.recovering) return;
     if (session.delegate === "CPU") {
       this.fail(session, "A testkövetés leállt. Indítsd újra a kamerát; ha ismétlődik, frissítsd a böngészőt és kapcsold be a hardveres gyorsítást.");
@@ -371,16 +382,17 @@ export class CameraPoseTracker {
     session.fallbackReason = reason;
     session.running = false;
     this.clearPose(session);
-    this.callbacks.onStatus({ state: "loading", delegate: "CPU", message: "A GPU-s követés megszakadt; újraindítás CPU-módban…" });
+    const next = session.delegate === 'WebNN' ? 'GPU' : 'CPU';
+    this.callbacks.onStatus({ state: "loading", delegate: next, message: `A kamerakövetés újraindul (${next})…` });
     try {
-      await this.initializeWorker(session, "CPU");
+      await this.startAvailableWorker(session, next);
       if (!this.isCurrent(session)) return;
       session.lastResultAt = session.lastVideoAt = performance.now();
       session.fpsStartedAt = session.lastResultAt;
       session.frameCount = session.fps = 0;
       session.running = true;
       session.recovering = false;
-      this.callbacks.onStatus({ state: "tracking", delegate: "CPU", warmingUp: true, message: "A kamerakövetés CPU-módban folytatódik." });
+      this.callbacks.onStatus({ state: "tracking", delegate: session.delegate, accelerator: session.accelerator, warmingUp: true, message: `A kamerakövetés ${session.delegate}-módban folytatódik.` });
     } catch (error) { if (this.isCurrent(session)) this.fail(session, cameraError(error)); }
   }
 

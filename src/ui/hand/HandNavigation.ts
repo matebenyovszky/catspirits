@@ -126,7 +126,9 @@ export class HandNavigation {
     this.root.inert = !live && !this.root.contains(this.access);
     this.access.hidden = live;
     this.retry.hidden = state.state === 'loading';
-    this.caption.textContent = t(live ? 'Élő kamera' : 'Kamera');
+    this.caption.textContent = live && state.delegate
+      ? [t('Élő kamera'), state.delegate, state.accelerator].filter(Boolean).join(' · ')
+      : t(live ? 'Élő kamera' : 'Kamera');
     this.panel.dataset.live = String(live);
     if (!live) this.message.textContent = t(state.message);
     if (document.hidden || !this.access.isConnected) return;

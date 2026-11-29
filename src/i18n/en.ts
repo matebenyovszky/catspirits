@@ -443,6 +443,8 @@ export const english: Record<string, string> = {
   'Nem látok követhető testpontokat. Nézz a kamerába, és ellenőrizd a megvilágítást.': 'No trackable body landmarks found. Face the camera and check the lighting.',
   'Nincs friss kamerakép; a mozgásvezérlés szünetel.': 'No fresh camera frames; motion control is paused.',
   'A testkövetés leállt. Indítsd újra a kamerát; ha ismétlődik, frissítsd a böngészőt és kapcsold be a hardveres gyorsítást.': 'Body tracking stopped. Restart the camera. If this repeats, update your browser and enable hardware acceleration.',
+  'A kamerakövetés újraindul ({mode})…': 'Restarting camera tracking ({mode})…',
+  'A kamerakövetés {mode}-módban folytatódik.': 'Camera tracking continues in {mode} mode.',
   'A GPU-s követés megszakadt; újraindítás CPU-módban…': 'GPU tracking stopped; restarting in CPU mode…',
   'A kamerakövetés CPU-módban folytatódik.': 'Camera tracking continues in CPU mode.',
   'A testkövető még nem áll készen.': 'The body tracker is not ready yet.',

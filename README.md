@@ -49,7 +49,7 @@ The existing **catspirits** Worker is connected to this repository and **catspir
 
 ## Camera and saved data
 
-CatSpirits requests camera access when the page opens and requires it across all games. In Cyber Jumper, choose **Calibrate movement** and stand upright with your shoulders and hips in view before jumping, ducking and leaning to play. The browser processes frames locally using MediaPipe in a worker. Frames stay in memory on your device. The first camera start downloads the pinned MediaPipe runtime and hand and body models from this site. The build checks the original Google models against their SHA-256 hashes.
+CatSpirits requests camera access when the page opens and requires it across all games. In Cyber Jumper, choose **Calibrate movement** and stand upright with your shoulders and hips in view before jumping, ducking and leaning to play. The camera preview shows the active hand/body backend. WebNN requests the NPU where the browser supports device selection. Browsers implementing accelerator preferences choose the hardware. The same local Google hand and pose weights run in a worker, with MediaPipe GPU and CPU fallbacks. The wand worker can classify foil colours with WebNN and fits the four rings locally. Each backend loads its assets from this site, and camera frames stay on the device. The build checks the original Google models against their SHA-256 hashes.
 
 Camera access requires HTTPS or localhost. The app releases the camera when the page is hidden or closed. If access fails, the camera prompt explains the error and offers a retry.
 
@@ -90,7 +90,7 @@ Catspirits-owned code is [MIT licensed](LICENSE). Runtime dependencies and the G
 
 [Report security problems privately](SECURITY.md). CI checks dependency vulnerabilities, tests, TypeScript, production build and a Cloudflare deployment dry run. GitHub Actions are pinned to commit hashes; dependency alerts, automatic security fixes and private vulnerability reporting are enabled.
 
-Rendering is limited to at most 60 updates/s in play or camera setup and 30 updates/s in menus. Hidden pages stop rendering, camera and audio. Drawing-buffer resolution is limited to roughly 1080p pixels, including the bloom compositor's buffers. Camera inference still consumes CPU/GPU and battery while active; the game does not promise a device-independent power limit.
+Rendering is limited to at most 60 updates/s in play or camera setup and 30 updates/s in menus. Hidden pages stop rendering, camera and audio. Drawing-buffer resolution is limited to roughly 1080p pixels, including the bloom compositor's buffers. Camera inference consumes compute resources and battery while active; the game does not promise a device-independent power limit.
 
 ### Cyber-electro audio
 

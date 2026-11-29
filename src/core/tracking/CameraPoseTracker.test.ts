@@ -94,6 +94,43 @@ describe("CameraPoseTracker lifecycle", () => {
     entry[1](time);
   }
 
+  it('tries WebNN first and recovers from device loss through GPU then CPU on the same stream', async () => {
+    vi.stubGlobal('navigator', { ml: {}, mediaDevices: { getUserMedia } });
+    const camera = cameraStream();
+    getUserMedia.mockResolvedValueOnce(camera.stream);
+    const started = tracker.start();
+    await flush();
+    expect(makeWorker).toHaveBeenLastCalledWith('WebNN');
+    workers[0].receive({ type: 'ready', delegate: 'WebNN' });
+    await started;
+    expect(statuses.mock.lastCall?.[0].delegate).toBe('WebNN');
+    workers[0].receive({ type: 'error', message: 'device lost' });
+    await flush();
+    expect(makeWorker).toHaveBeenLastCalledWith('GPU');
+    workers[1].receive({ type: 'error', message: 'unsupported GPU' });
+    await flush();
+    expect(makeWorker).toHaveBeenLastCalledWith('CPU');
+    workers[2].receive({ type: 'ready', delegate: 'CPU' });
+    await flush();
+    expect(statuses.mock.lastCall?.[0]).toMatchObject({state:'tracking',delegate:'CPU'});
+    expect(getUserMedia).toHaveBeenCalledOnce();
+    expect(camera.track.stop).not.toHaveBeenCalled();
+  });
+
+  it('falls back when WebNN exists but rejects graph compilation', async () => {
+    vi.stubGlobal('navigator', { ml: {}, mediaDevices: { getUserMedia } });
+    getUserMedia.mockResolvedValueOnce(cameraStream().stream);
+    const started=tracker.start();
+    await flush();
+    workers[0].receive({type:'error',message:'Unsupported operator'});
+    await flush();
+    expect(makeWorker).toHaveBeenLastCalledWith('GPU');
+    workers[1].receive({type:'ready',delegate:'GPU'});
+    await started;
+    expect(statuses.mock.lastCall?.[0]).toMatchObject({state:'tracking',delegate:'GPU'});
+    expect(workers[0].terminate).toHaveBeenCalled();
+  });
+
   it('uses the injected hand worker on GPU and CPU recovery without starting a body worker', async () => {
     const custom = vi.fn(() => { const w = workerDouble(); workers.push(w); return w as unknown as Worker; });
     tracker.dispose(); tracker = new CameraPoseTracker(video, { onStatus: statuses, onFrame: frames }, custom);
