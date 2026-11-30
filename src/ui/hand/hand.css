@@ -20,16 +20,40 @@
 }
 .hand-caption::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #8e9aae; }
 .hand-navigation[data-live="true"] .hand-caption::before { background: #70e9b7; box-shadow: 0 0 7px #70e9b795; }
+.hand-lines {
+  position: absolute; top: 8px; right: 8px; width: 34px; height: 34px; display: grid; place-items: center;
+  padding: 5px; border: 1px solid #91b5ba; border-radius: 8px; background: #091623eb; color: #a2ffe4;
+  cursor: pointer; pointer-events: auto;
+}
+.hand-lines[hidden], .hand-lines[aria-pressed="true"] .off { display: none; }
+.hand-lines[aria-pressed="false"] { color: #b9c1cb; }
+.hand-lines svg { width: 21px; height: 21px; }
+.hand-lines:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+.tracking-overlay, .hand-skeleton { filter: drop-shadow(0 1px 1px #07101e); }
+.hand-skeleton {
+  position: absolute; left: 50%; top: 50%; width: 128px; height: 128px; transform: translate(-50%, -50%);
+  pointer-events: none; fill: none; stroke-linecap: round; stroke-linejoin: round;
+  stroke: var(--hand, #85ffe8); stroke-width: 1.65; opacity: .83;
+}
+.tracking-overlay.primary-right [data-tracking-part="hand"] { stroke: #e5adff; }
+.tracking-overlay.primary-right [data-tracking-part="second-hand"] { stroke: #75ffda; }
+.hand-skeleton .joints { stroke-width: 2.8; }
+.hand-skeleton .tips { stroke: #fff199; stroke-width: 4.5; }
+.tracking-lines-off .hand-skeleton { display: none; }
+.hand-cursor[data-side="right"] { --hand: #e2b3ff; }
 .hand-cursor {
   position: fixed; left: -13px; top: -13px; width: 26px; height: 26px; box-sizing: border-box;
-  border: 3px solid #efffff; border-radius: 50%; background: #41e9bf35; box-shadow: 0 0 0 2px #102135, 0 0 18px #41e9bf88;
   z-index: 1500; pointer-events: none; will-change: transform;
 }
 /* Galaxy Tree supplies two native cursors on its playfield. The shared cursor
    still appears whenever it can act on the surrounding interface. */
 body:has(.galaxy-dots span:not([hidden])) .hand-cursor:not(.target) { visibility: hidden; }
-.hand-cursor.target { border-color: #65ffcf; background: #41e9bf80; }
-.hand-cursor.pressed { background: #ffcf66; border-color: #fff; }
+.hand-cursor::after {
+  content: ''; position: absolute; inset: 0; box-sizing: border-box; border-radius: 50%;
+  border: 3px solid #efffff; background: #41e9bf35; box-shadow: 0 0 0 2px #102135, 0 0 18px #41e9bf88;
+}
+.hand-cursor.target::after { border-color: #65ffcf; background: #41e9bf80; }
+.hand-cursor.pressed::after { background: #ffcf66; border-color: #fff; }
 .hand-hover { outline: 3px solid #65ffcf !important; outline-offset: 3px; }
 .hand-options {
   position: fixed; z-index: 1300; left: 50%; top: 50%; transform: translate(-50%,-50%);

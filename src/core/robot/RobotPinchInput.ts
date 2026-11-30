@@ -1,4 +1,5 @@
 import type { PoseFrame } from '../tracking/types';
+import { fingerReach, pinchRatio } from '../tracking/HandGeometry';
 import { reachable, type Point } from './RobotSimulation';
 export type PinchState = { point: Point; grip: 'open' | 'closed' | null; armed: boolean; closed: boolean; depth: number | null };
 /** Single-hand control with image-aspect normalization, hysteresis and measured-
@@ -40,18 +41,18 @@ export class RobotPinchInput {
     if (frame.timestampMs - this.stamp > 250) this.rearm();
     this.stamp = frame.timestampMs; this.side = frame.handedness!;
     this.palm = this.palm ? { x: this.palm.x * .3 + palm.x * .7, y: this.palm.y * .3 + palm.y * .7 } : palm;
-    const ratio = length(4, 8) / size;
-    let candidate: boolean | null = ratio < .30 ? true : ratio > .55 ? false : null;
+    let candidate: boolean | null;
     if (this.gesture === 'hand') {
-      const fingers = [[8,6,5], [12,10,9], [16,14,13], [20,18,17]];
-      if (!fingers.flat().every(i => points[i] && [points[i].x, points[i].y, points[i].z].every(Number.isFinite)
-        && points[i].x >= 0 && points[i].x <= 1 && points[i].y >= 0 && points[i].y <= 1)) { this.rearm(); return null; }
-      let extended = 0, folded = 0;
-      for (const [tip, pip, mcp] of fingers) {
-        if (length(tip, 0) > length(pip, 0)*1.15 && length(tip, mcp) > size*.5) extended++;
-        else if (length(tip, 0) < length(pip, 0)*1.05 || length(tip, mcp) < size*.45) folded++;
+      if (![8, 12, 16, 20].every(i => points[i] && points[i].x >= 0 && points[i].x <= 1 && points[i].y >= 0 && points[i].y <= 1)) {
+        this.rearm(); return null;
       }
-      candidate = extended >= 3 ? false : folded >= 3 ? true : null;
+      const reach = fingerReach(points, frame.worldLandmarks, aspect);
+      if (!Number.isFinite(reach)) { this.rearm(); return null; }
+      candidate = reach < 1.2 ? true : reach > 1.45 ? false : null;
+    } else {
+      const ratio = pinchRatio(points, frame.worldLandmarks, aspect);
+      if (!Number.isFinite(ratio)) { this.rearm(); return null; }
+      candidate = ratio < .36 ? true : ratio > .58 ? false : null;
     }
     let grip: PinchState['grip'] = null;
     if (candidate === null) { this.candidate = null; this.samples = 0; }

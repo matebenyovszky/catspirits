@@ -96,12 +96,14 @@
 .galaxy-dots span {
   --hand: #85ffe8;
   position: absolute; top: 0; left: 0; width: 25px; height: 25px;
-  border: 2px solid var(--hand); border-radius: 50%; box-shadow: 0 0 12px var(--hand);
+}
+.galaxy-dots span::after {
+  content: ''; position: absolute; inset: 0; box-sizing: border-box; border: 2px solid var(--hand); border-radius: 50%; box-shadow: 0 0 12px var(--hand);
 }
 .galaxy-dots [data-galaxy-hand="Right"] { --hand: #e2b3ff; }
-.galaxy-dots .pinched { background: color-mix(in srgb, var(--hand) 65%, transparent); }
-.galaxy-dots .together[data-galaxy-hand="Left"] { clip-path: inset(-8px 50% -8px -8px); }
-.galaxy-dots .together[data-galaxy-hand="Right"] { clip-path: inset(-8px -8px -8px 50%); }
+.galaxy-dots .pinched::after { background: color-mix(in srgb, var(--hand) 65%, transparent); }
+.galaxy-dots .together[data-galaxy-hand="Left"]::after { clip-path: inset(-8px 50% -8px -8px); }
+.galaxy-dots .together[data-galaxy-hand="Right"]::after { clip-path: inset(-8px -8px -8px 50%); }
 .galaxy-input { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 13px; margin: 0 0 9px; font-size: 12px; color: var(--sea-muted); }
 .galaxy-input button { padding-inline: 11px; white-space: nowrap; font-size: 12px; font-weight: 650; }
 .galaxy-input button[aria-pressed="true"] { color: #a5ffe8; border-color: #78f6d580; background: #103e44; }

@@ -1,4 +1,5 @@
 import type { PoseFrame } from '../../core/tracking/types';
+import { fingerReach, landmarkDistance, pinchRatio } from '../../core/tracking/HandGeometry';
 export type HandPoint = { x: number; y: number; held: boolean; edge: 'down' | 'up' | null };
 type PointerSpace = { width: number; height: number; allowDrag: boolean };
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
@@ -20,35 +21,49 @@ export class HandGesture {
   private releaseUntil = 0;
   private dragSince = -Infinity;
   private dragging = false;
+  private fistSince = Infinity;
+  private fist = false;
   private previousRatio = Infinity;
-  reset(): void { this.last = this.openSince = this.candidateSince = -Infinity; this.armed = this.held = this.candidate = false; this.side = undefined; this.position = this.pinchAnchor = this.dragBase = undefined; this.dragging = false; this.previousRatio = Infinity; this.releaseUntil = 0; this.dragSince = -Infinity; }
+  reset(): void { this.last = this.openSince = this.candidateSince = -Infinity; this.armed = this.held = this.candidate = false; this.side = undefined; this.position = this.pinchAnchor = this.dragBase = undefined; this.dragging = false; this.previousRatio = Infinity; this.fistSince = Infinity; this.fist = false; this.releaseUntil = 0; this.dragSince = -Infinity; }
   update(frame: PoseFrame, now = performance.now(), space: PointerSpace = { width: 1000, height: 1000, allowDrag: true }): HandPoint | null {
     const points = frame.landmarks, time = frame.timestampMs;
     if (points.length !== 21 || now - time > 400 || time > now + 50 || time <= this.last || points.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.y))) { this.reset(); return null; }
     if (time - this.last > 400 || (this.side && frame.handedness && this.side !== frame.handedness)) this.reset();
     const dt = Math.min(100, time - this.last); this.last = time; this.side = frame.handedness;
     const aspect = frame.imageAspectRatio ?? 4 / 3;
-    const distance = (a: number, b: number) => Math.hypot((points[a].x-points[b].x)*aspect, points[a].y-points[b].y);
-    const palm = distance(5, 17);
-    if (palm < .025 || palm > .7) { this.reset(); return null; }
-    const ratio = distance(4, 8) / palm;
+    const palm = landmarkDistance(points[5], points[17], aspect);
+    const pinch = pinchRatio(points, frame.worldLandmarks, aspect);
+    if (!(palm >= .025 && palm <= .7) || !Number.isFinite(pinch)) { this.reset(); return null; }
+    const reach = fingerReach(points, frame.worldLandmarks, aspect);
+    if (this.fist) {
+      if (reach > 1.45 && pinch > .58) { this.fist = false; this.fistSince = Infinity; }
+    } else if (!this.held && !this.candidate && reach < 1.2 && pinch > .4) {
+      this.fistSince = Math.min(this.fistSince, time);
+      this.fist = time - this.fistSince >= 55;
+    } else {
+      this.fistSince = Infinity;
+    }
+    // The thumb can cross the index while turning a fist. Wait for a real open
+    // hand before another click; the player can keep moving the pointer.
+    const ratio = this.fist ? 1 : pinch;
+    if (this.fist) { this.armed = false; this.openSince = -Infinity; }
     const target = { x: clamp((1-points[9].x-.16)/.68), y: clamp((points[9].y-.12)/.72) };
     const alpha = 1-Math.exp(-dt/45);
     // Capture the last OPEN-hand cursor position, before closing fingers can
     // perturb the measured palm. Buttons stay anchored through release;
     // dragging is reserved for a sustained, deliberate move on canvas/ranges.
-    if (this.armed && !this.pinchAnchor && ratio < .65 && (this.previousRatio >= .65 || ratio < .32)) {
+    if (this.armed && !this.pinchAnchor && ratio < .65 && (this.previousRatio >= .65 || ratio < .36)) {
       this.pinchAnchor = { ...(this.position ?? target) }; this.lockAt = time; this.dragging = false; this.dragSince = -Infinity;
     }
     this.previousRatio = ratio;
     let edge: HandPoint['edge'] = null;
     if (!this.armed) {
-      if (ratio > .58) { if (this.openSince === -Infinity) this.openSince = time; if (time-this.openSince >= 160) this.armed = true; }
+      if (!this.fist && ratio > .58) { if (this.openSince === -Infinity) this.openSince = time; if (time-this.openSince >= 160) this.armed = true; }
       else this.openSince = -Infinity;
     } else {
-      const closed = this.held ? ratio < .58 : ratio < .32;
+      const closed = this.held ? ratio < .58 : ratio < .36;
       if (closed !== this.candidate) { this.candidate = closed; this.candidateSince = time; }
-      if (closed !== this.held && time-this.candidateSince >= 55) { this.held = closed; edge = closed ? 'down' : 'up'; }
+      if (closed !== this.held && time-this.candidateSince >= (closed ? 35 : 60)) { this.held = closed; edge = closed ? 'down' : 'up'; }
     }
     if (edge === 'down') {
       if (this.releaseUntil > 0) { this.pinchAnchor = { ...this.position! }; this.releaseUntil = 0; this.dragging = false; this.dragSince = -Infinity; }

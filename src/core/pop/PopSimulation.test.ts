@@ -82,3 +82,18 @@ it('does not score a stationary handle merely because its tip is moving fast', (
   const b = { ...a, timestampMs: 133, tip: { x: .2, y: .8 } };
   game.acceptSword(a, 100); game.acceptSword(b, 133); expect(game.hits).toBe(0);
 });
+
+it('adds only fresh, wrist-matched finger measurements, preserving the scoring wrist', () => {
+  const arm = Array.from({ length: 33 }, () => ({ x: .5, y: .5, z: 0, visibility: 0 }));
+  arm[13].visibility = arm[15].visibility = 1;
+  const points = Array.from({ length: 21 }, () => ({ x: .51, y: .5, z: 0, visibility: 0 }));
+  points[5].x = .46; points[17].x = .56;
+  const frame = { timestampMs: 200, handTimestampMs: 180, landmarks: arm, worldLandmarks: [], inferenceMs: 4,
+    imageAspectRatio: 4 / 3, hands: [{ side: 'Left', score: .99, points }] };
+  const hit = handsFromPose(frame, 205)!;
+  expect(hit.hands).toEqual([{ id: 'left', x: .5, y: .5 }]);
+  expect(hit.skeletons?.left).toBe(points);
+  expect(handsFromPose({ ...frame, handTimestampMs: 10 }, 205)?.skeletons).toBeUndefined();
+  points[0].x = .8;
+  expect(handsFromPose(frame, 205)?.skeletons).toBeUndefined();
+});

@@ -133,6 +133,7 @@ export class CameraFeed {
       this.bodyTime = armTimestampMs;
       send(this.bodies, {
         timestampMs: armTimestampMs, landmarks: armLandmarks ?? [], worldLandmarks: armWorldLandmarks ?? [],
+        hands: frame.hands, handTimestampMs: frame.handTimestampMs,
         inferenceMs: frame.inferenceMs, imageAspectRatio: frame.imageAspectRatio,
       });
     } else if (armTimestampMs === undefined && !frame.landmarks.length) {

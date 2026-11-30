@@ -3,6 +3,8 @@ import { cameraFeed } from '../../core/tracking/CameraFeed';
 import type { TrackingStatus } from '../../core/tracking/CameraPoseTracker';
 import { TrackingOverlay } from '../../core/tracking/TrackingOverlay';
 import type { PoseFrame } from '../../core/tracking/types';
+import { onTrackingLinesChange, setTrackingLinesEnabled, trackingLinesEnabled } from '../../core/tracking/overlayPreference';
+import { HandSkeleton } from './HandSkeleton';
 import { HandGesture } from './HandGesture';
 import { HandPointer } from './HandPointer';
 import './hand.css';
@@ -17,6 +19,8 @@ export class HandNavigation {
   private readonly message = document.createElement('p');
   private readonly retry = document.createElement('button');
   private readonly cursor = document.createElement('div');
+  private readonly skeleton = new HandSkeleton(this.cursor);
+  private readonly lines = document.createElement('button');
   private readonly gesture = new HandGesture();
   private readonly pointer = new HandPointer();
   private readonly abort = new AbortController();
@@ -38,7 +42,10 @@ export class HandNavigation {
     this.preview.className = 'hand-preview';
     this.caption.className = 'hand-caption';
     this.preview.append(cameraFeed.video);
-    this.panel.append(this.preview, this.caption);
+    this.lines.className = 'hand-lines';
+    this.lines.type = 'button';
+    this.lines.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="m4 11 4 2 1 4 4 3 6-5 M8 13 5 7m6 7L9 3m5 10L14 2m3 12 2-10m0 11 3-6M8 13l3 1 3-1 3 1 2 1"/><path class="off" d="m3 3 18 18"/></svg>';
+    this.panel.append(this.preview, this.caption, this.lines);
     this.overlay = new TrackingOverlay(cameraFeed.video);
     this.cursor.className = 'hand-cursor';
     this.cursor.hidden = true;
@@ -55,6 +62,7 @@ export class HandNavigation {
     this.access.append(prompt);
 
     const signal = this.abort.signal;
+    this.lines.addEventListener('click', () => setTrackingLinesEnabled(!trackingLinesEnabled()), { signal });
     this.access.addEventListener('keydown', event => event.stopPropagation(), { signal });
     this.retry.addEventListener('click', () => {
       window.dispatchEvent(new Event('catspirits-hand-enable'));
@@ -78,6 +86,7 @@ export class HandNavigation {
       }
     }, { signal, capture: true });
     this.unsubscribe = [
+      onTrackingLinesChange(() => this.refreshLines()),
       cameraFeed.onStatus(status => {
         const lost = this.state?.state === 'tracking' && status.state !== 'tracking';
         this.state = status;
@@ -114,7 +123,16 @@ export class HandNavigation {
     this.heading.textContent = t('A CatSpiritshez kamera szükséges.');
     this.instruction.textContent = t('Engedélyezd a kamerát a böngészőben. A kézkurzor automatikusan elindul, a képed az eszközödön marad.');
     this.retry.textContent = t('Kamera újraindítása');
+    this.refreshLines();
     this.renderStatus();
+  }
+
+  private refreshLines(): void {
+    const enabled = trackingLinesEnabled();
+    document.documentElement.classList.toggle('tracking-lines-off', !enabled);
+    this.lines.setAttribute('aria-pressed', String(enabled));
+    this.lines.setAttribute('aria-label', t('Követési vonalak'));
+    this.lines.title = t(enabled ? 'Követési vonalak elrejtése' : 'Követési vonalak megjelenítése');
   }
 
   private renderStatus(): void {
@@ -129,6 +147,7 @@ export class HandNavigation {
     this.caption.textContent = live && state.delegate
       ? [t('Élő kamera'), state.delegate, state.accelerator].filter(Boolean).join(' · ')
       : t(live ? 'Élő kamera' : 'Kamera');
+    this.lines.hidden = !live;
     this.panel.dataset.live = String(live);
     if (!live) this.message.textContent = t(state.message);
     if (document.hidden || !this.access.isConnected) return;
@@ -171,7 +190,11 @@ export class HandNavigation {
     // marker without giving up hover or pinch events from the hand cursor.
     const menuOwnsInput = game && (hit || pressed);
     this.cursor.hidden = game ? !menuOwnsInput : this.pointer.usesGameCursor;
-    if (!this.cursor.hidden) this.cursor.style.transform = `translate3d(${x}px,${y}px,0)`;
+    if (!this.cursor.hidden) {
+      this.cursor.style.transform = `translate3d(${x}px,${y}px,0)`;
+      this.cursor.dataset.side = frame.handedness ?? '';
+      this.skeleton.draw(frame.landmarks, frame.landmarks[9], frame.imageAspectRatio ?? 4 / 3, frame.timestampMs);
+    }
     this.held = sample.held;
     this.menuWasHit = hit;
     this.cursor.classList.toggle('pressed', sample.held && (!game || hit || pressed));

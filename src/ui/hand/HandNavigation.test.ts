@@ -197,3 +197,25 @@ it('sends hover and pinch to a pointer-driven playfield while using its own visi
   send(false);
   expect(cursor().hidden).toBe(false);
 });
+
+it('draws the measured fingers behind the existing cursor and shares the saved switch with fullscreen', async () => {
+  nav = new HandNavigation(root);
+  await settle();
+  const toggle = document.querySelector<HTMLButtonElement>('.hand-lines')!;
+  const send = () => simulation.workers[0].onFrame(handFixture(performance.now()));
+  send();
+  expect(cursor().querySelector('.hand-skeleton .tips')!.getAttribute('d')!.match(/M/g)).toHaveLength(5);
+  expect(document.querySelectorAll('.hand-cursor')).toHaveLength(1);
+  expect(toggle.getAttribute('aria-label')).toBe('Tracking lines');
+  try {
+    toggle.click();
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(document.documentElement.classList.contains('tracking-lines-off')).toBe(true);
+    expect(localStorage.getItem('catspirits-tracking-lines')).toBe('off');
+    nav.setFullscreenFrame(root);
+    expect(root.querySelector('.hand-lines')).toBe(toggle);
+    expect(simulation.open).toHaveBeenCalledOnce();
+  } finally {
+    toggle.click();
+  }
+});

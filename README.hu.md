@@ -8,7 +8,7 @@ A repó minden szükséges forrást, függőséget, tesztet és saját buildet t
 
 ## Galaxisfa
 
-A játékválasztóban a **Galaxisfa** egy 3D-s merülés a csillagtengerben. A nyolc ágon tizenhat fényhernyót kell elkapni, majd a törzs túloldalán megkeresni a Csillagmagot. Húzással vagy a nyilakkal fordulhatsz, a látható hernyókat kattintással, koppintással vagy Tab és Enter billentyűvel foghatod el. A helyi kamerakövetés csippentéssel működteti a hernyókat és a navigációs nyilakat. Tartott csippentéssel fordulhatsz, két kézzel közelíthetsz. A Tératlasz macOS-segédjével az AirPods fejkövetés az 5173-as fejlesztői és a 4173-as előnézeti localhost porton használható.
+A játékválasztóban a **Galaxisfa** egy 3D-s merülés a csillagtengerben. A nyolc ágon tizenhat fényhernyót kell elkapni, majd a törzs túloldalán megkeresni a Csillagmagot. Húzással vagy a nyilakkal fordulhatsz, a látható hernyókat kattintással, koppintással vagy Tab és Enter billentyűvel foghatod el. A helyi kamerakövetés csippentéssel működteti a hernyókat és a navigációs nyilakat. Tartott csippentéssel fordulhatsz, ökölbe zárt kézzel a csuklód forgatása is mozgatja a nézetet. Két csippentést széthúzva közelíthetsz. A Tératlasz macOS-segédjével az AirPods fejkövetés az 5173-as fejlesztői és a 4173-as előnézeti localhost porton használható.
 
 ## Indítás
 
@@ -77,7 +77,7 @@ A **hangszóróikon** minden játékban megjegyzi a választást. A Cyber Jumper
 
 ### Kézkurzor a teljes felületen
 
-A kézkurzor a kameraengedély megadása után automatikusan elindul. Nyitott kézzel mozgasd a kurzort. Csippents a hüvelyk- és mutatóujjaddal, majd kattintáshoz engedd el őket. Tartott csippentéssel húzhatsz, a képernyőszélen várva pedig görgethetsz a menükben. A menüre célzott csippentést a menü kapja, a pályán pedig az adott játék kezeli a saját gesztusait.
+A kézkurzor a kameraengedély megadása után automatikusan elindul. Nyitott kézzel mozgasd a kurzort. A kamera-előnézet mindkét kézen mutatja az ujjízületeket és az öt ujjhegyet. Az előnézet kéz ikonjával a játékokban is ki-be kapcsolhatod a vázat. Csippents a hüvelyk- és mutatóujjaddal, majd kattintáshoz engedd el őket. Tartott csippentéssel húzhatsz, a képernyőszélen várva pedig görgethetsz a menükben. A menüre célzott csippentést a menü kapja, a pályán pedig az adott játék kezeli a saját gesztusait.
 
 A jobb felső teljesképernyő-ikon az aktuális játékteret nagyítja ki a vezérlőkkel és az élő kameraelőnézettel együtt. Csippentésre a játék kitölti a böngészőablakot. Kattintással vagy koppintással a támogatott böngészőkben a teljes kijelzőt is használhatod. Visszalépéshez használd újra az ikont vagy nyomd meg az Esc billentyűt.
 

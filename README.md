@@ -8,7 +8,7 @@ This repository contains the complete game, its own dependencies, tests and stat
 
 ## Galaxy Tree
 
-Choose **Galaxy Tree** in the game selector to dive through a 3D tree in a sea of stars. Catch sixteen glow caterpillars across eight branches, then find the Starseed on the far side of the trunk. Drag or use the arrows to turn. Click, tap, or use Tab and Enter to catch a visible caterpillar. With camera tracking, pinch over a caterpillar or an arrow. Hold a pinch to turn or spread two pinches to zoom in. AirPods head tracking uses the Tératlasz macOS helper on the local development port 5173 or preview port 4173.
+Choose **Galaxy Tree** in the game selector to dive through a 3D tree in a sea of stars. Catch sixteen glow caterpillars across eight branches, then find the Starseed on the far side of the trunk. Drag or use the arrows to turn. Click, tap, or use Tab and Enter to catch a visible caterpillar. With camera tracking, pinch over a caterpillar or an arrow. Hold a pinch to turn, or make a fist and turn your wrist to rotate the view without selecting anything. Spread two pinches to zoom in. AirPods head tracking uses the Tératlasz macOS helper on the local development port 5173 or preview port 4173.
 
 ## Run locally
 
@@ -100,7 +100,7 @@ The **speaker icon** remembers your choice across games. Cyber Jumper also has s
 
 ### Hand cursor across the site
 
-The hand cursor starts when you allow the camera. Move an open hand to steer the mirrored cursor. Pinch thumb and index finger to press, release to click, or keep pinching to drag. Hold the cursor at the screen edge for a moment to scroll a menu. A menu pinch goes to the menu while the active game handles its own playfield gestures. In hand cursor control mode, the cursor can also act on the playfield.
+The hand cursor starts when you allow the camera. Move an open hand to steer the mirrored cursor. The camera preview shows both hands, with joints along each finger and a dot at each fingertip. The hand icon in the preview switches the skeletons on or off throughout the games. Pinch thumb and index finger to press, release to click, or keep pinching to drag. Hold the cursor at the screen edge for a moment to scroll a menu. A menu pinch goes to the menu while the active game handles its own playfield gestures. In hand cursor control mode, the cursor can also act on the playfield.
 
 The full-screen icon at the top right expands the current play area with its controls and live preview. A pinch fills the browser viewport. A click or tap can use native full screen on supported browsers. Use the icon again or press Escape to return.
 

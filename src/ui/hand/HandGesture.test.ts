@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { handFixture } from '../../core/robot/handFixture';
 import { HandGesture } from './HandGesture';
 import type { PoseFrame } from '../../core/tracking/types';
 function frame(time:number, closed=false, side:'left'|'right'='right'):PoseFrame {
@@ -63,4 +64,22 @@ it('releases a half-pinch without clicking and drops its anchor after tracking l
   const reopened=g.update(moved(350,.9,.6),350,space)!;expect(reopened.edge).toBeNull();expect(reopened.x).toBeLessThan(.5);
   g.update({...moved(400,.1,.6),landmarks:[]},400,space);
   const reacquired=g.update(moved(450,.1,.3),450,space)!;expect(reacquired.held).toBe(false);expect(reacquired.edge).toBeNull();expect(reacquired.x).toBeGreaterThan(.5);
+});
+
+it('keeps a fist movable without clicking as its thumb crosses the index, then rearms on a real open hand', () => {
+  const input = new HandGesture();
+  let time = 0;
+  const send = (shape: 'open' | 'fist' | 'pinch', x = .5) => {
+    const f = handFixture(time += 60, shape !== 'open', x);
+    if (shape === 'fist') f.landmarks[4].x += .10;
+    return input.update(f, time)!;
+  };
+  for (let i = 0; i < 5; i++) send('open');
+  for (let i = 0; i < 4; i++) expect(send('fist').edge).toBeNull();
+  const moved = send('pinch', .6);
+  expect(moved.x).toBeLessThan(.5);
+  for (let i = 0; i < 4; i++) expect(send('pinch', .6)).toMatchObject({ held: false, edge: null });
+  for (let i = 0; i < 5; i++) send('open');
+  send('pinch'); expect(send('pinch').edge).toBe('down');
+  send('open'); expect(send('open').edge).toBe('up');
 });

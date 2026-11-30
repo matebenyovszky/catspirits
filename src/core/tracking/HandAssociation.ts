@@ -1,5 +1,6 @@
-import type { PoseLandmark } from '../tracking/types';
-import type { HandLandmarks as Hand } from '../tracking/types';
+import type { PoseLandmark } from './types';
+import { landmarkDistance } from './HandGeometry';
+import type { HandLandmarks as Hand } from './types';
 
 export type HandSide = 'Left' | 'Right';
 type Point = { x: number; y: number };
@@ -11,10 +12,6 @@ const palmJoints = [0, 5, 9, 13, 17];
 
 function imageDistance(a: Point, b: Point, aspect: number): number {
   return Math.hypot((a.x - b.x) * aspect, a.y - b.y);
-}
-
-export function landmarkDistance(a: PoseLandmark, b: PoseLandmark, aspect = 1): number {
-  return Math.hypot((a.x - b.x) * aspect, a.y - b.y, (a.z - b.z) * aspect);
 }
 
 function bodySideFor(wrist: Point, width: number, body: readonly PoseLandmark[], aspect: number): HandSide | undefined {

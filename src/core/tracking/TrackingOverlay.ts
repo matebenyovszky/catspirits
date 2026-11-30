@@ -1,8 +1,8 @@
-import type { PoseFrame, PoseLandmark } from './types';
+import type { PoseFrame } from './types';
 import { clipBlade, validSword, type SwordFrame, type Point2 } from './sword/types';
+import { onTrackingLinesChange, trackingLinesEnabled } from './overlayPreference';
+import { skeletonPaths } from './skeletonPaths';
 const NS='http://www.w3.org/2000/svg';
-const BODY = [[0,1],[1,2],[2,3],[3,7],[0,4],[4,5],[5,6],[6,8],[9,10],[11,12],[11,13],[13,15],[15,17],[15,19],[15,21],[17,19],[12,14],[14,16],[16,18],[16,20],[16,22],[18,20],[11,23],[12,24],[23,24],[23,25],[25,27],[27,29],[29,31],[27,31],[24,26],[26,28],[28,30],[30,32],[28,32]];
-const HAND = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[0,17],[17,18],[18,19],[19,20]];
 /** Object-fit projection in unmirrored CSS pixels. The SVG receives the video's
  * identical CSS transform, so mirroring and cover/contain cropping stay aligned. */
 export function previewPoint(point:Point2,width:number,height:number,aspect:number,fit:string):Point2 {
@@ -10,19 +10,11 @@ export function previewPoint(point:Point2,width:number,height:number,aspect:numb
   const scale=fit==='cover'?Math.max(width/aspect,height):Math.min(width/aspect,height);
   return {x:(width-aspect*scale)/2+point.x*aspect*scale,y:(height-scale)/2+point.y*scale};
 }
-const visible=(p:PoseLandmark|undefined):p is PoseLandmark=>!!p && Number.isFinite(p.x) && Number.isFinite(p.y) && p.x>=0 && p.x<=1 && p.y>=0 && p.y<=1 && (p.visibility??1)>=.5;
-export function skeletonPaths(points:PoseLandmark[],project:(p:Point2)=>Point2):{lines:string;dots:string} {
-  const edges=points.length===21?HAND:points.length===33?BODY:[];
-  if(!edges.length)return {lines:'',dots:''};
-  const xy=(p:Point2)=>{const q=project(p);return `${q.x.toFixed(1)} ${q.y.toFixed(1)}`;};
-  return {lines:edges.filter(([a,b])=>visible(points[a]) && visible(points[b])).map(([a,b])=>`M${xy(points[a])}L${xy(points[b])}`).join(''),
-    dots:points.filter(visible).map(p=>`M${xy(p)}h.01`).join('')};
-}
-
 /** Measured body, hands and wand share one preview but expire independently. */
 export class TrackingOverlay {
   private readonly svg: SVGSVGElement;
   private readonly paths: Record<string, SVGPathElement>;
+  private readonly releasePreference: () => void;
   private observation?: PoseFrame;
   private wand?: SwordFrame;
   private timer?: ReturnType<typeof setTimeout>;
@@ -52,21 +44,26 @@ export class TrackingOverlay {
       body: path('body', '#78c1ff', 1.7),
       hand: path('hand', '#75ffda', 1.7),
       fingers: path('fingers', '#e3fff8', 3),
+      tips: path('tips', '#fff199', 4.5),
       second: path('second-hand', '#e5adff', 1.7),
       secondFingers: path('second-fingers', '#f5e0ff', 3),
+      secondTips: path('second-tips', '#fff199', 4.5),
       wand: path('wand', '#f9bf6c', 2.6),
       rings: path('wand-rings', '#ffebae', 4.5),
     };
     video.after(svg);
+    this.releasePreference = onTrackingLinesChange(() => { if (!trackingLinesEnabled()) this.clear(); });
   }
 
   pose(frame: PoseFrame): void {
+    if (!trackingLinesEnabled()) return;
     this.observation = frame;
     const empty = !frame.landmarks.length && !frame.hands?.length && !frame.armLandmarks?.length;
     this.update(empty);
   }
 
   sword(frame: SwordFrame | null): void {
+    if (!trackingLinesEnabled()) return;
     this.wand = frame ?? undefined;
     this.update(!frame);
   }
@@ -91,6 +88,8 @@ export class TrackingOverlay {
     const hands = handsFresh ? frame.hands : undefined;
     const hand = hands?.[0]?.points ?? (handsFresh && frame.landmarks.length === 21 ? frame.landmarks : []);
     const second = hands?.[1]?.points ?? [];
+    const firstRight = (hands?.[0]?.side ?? frame?.handedness)?.toLowerCase() === 'right';
+    this.svg.classList.toggle('primary-right', firstRight);
     const body = bodyFresh ? frame.armLandmarks ?? (frame.landmarks.length === 33 ? frame.landmarks : []) : [];
     if (!hand.length && !second.length && !body.length && !wand) {
       this.resetPaths();
@@ -129,6 +128,8 @@ export class TrackingOverlay {
     this.paths.body.setAttribute('d', skeletonPaths(body, project).lines);
     this.paths.hand.setAttribute('d', firstPaths.lines);
     this.paths.fingers.setAttribute('d', firstPaths.dots);
+    this.paths.tips.setAttribute('d', firstPaths.tips);
+    this.paths.secondTips.setAttribute('d', secondPaths.tips);
     this.paths.second.setAttribute('d', secondPaths.lines);
     this.paths.secondFingers.setAttribute('d', secondPaths.dots);
 
@@ -166,6 +167,7 @@ export class TrackingOverlay {
 
   dispose(): void {
     this.disposed = true;
+    this.releasePreference();
     this.clear();
     this.svg.remove();
   }

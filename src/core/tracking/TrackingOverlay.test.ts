@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach,beforeEach,expect,it,vi } from 'vitest';
-import { previewPoint,skeletonPaths,createTrackingOverlay,TrackingOverlay } from './TrackingOverlay';
+import { skeletonPaths } from './skeletonPaths';
+import { previewPoint,createTrackingOverlay,TrackingOverlay } from './TrackingOverlay';
 import type { PoseFrame } from './types';
 let overlay:TrackingOverlay|undefined,video:HTMLVideoElement;
 beforeEach(()=>{vi.useFakeTimers();document.body.innerHTML='<div><video></video><canvas id="game"></canvas><button>Pause</button></div>';video=document.querySelector('video')!;
@@ -18,7 +19,7 @@ it('projects both letterboxing and cropped previews without distorting skeletons
 it('does not invent fingers from body points and omits uncertain or invalid points',()=>{
   const body=Array.from({length:33},()=>({x:.5,y:.5,z:0,visibility:1}));const baseline=skeletonPaths(body,p=>p);
   body[13].visibility=.1;body[15].x=NaN;expect(skeletonPaths(body,p=>p).lines.length).toBeLessThan(baseline.lines.length);
-  expect(skeletonPaths(body,p=>p).lines).not.toContain('NaN');expect(skeletonPaths([],p=>p)).toEqual({lines:'',dots:''});
+  expect(skeletonPaths(body,p=>p).lines).not.toContain('NaN');expect(skeletonPaths([],p=>p)).toEqual({lines:'',dots:'',tips:''});
 });
 it('layers between video and game, mirrors like the video, and stays pointer-transparent',()=>{
   overlay!.pose(hand());const svg=document.querySelector<SVGSVGElement>('.tracking-overlay')!;
@@ -71,4 +72,17 @@ it('composites hands, body and wand at once and clears an expired wand without c
   vi.advanceTimersByTime(90);
   expect(part('wand')).toBe('');
   expect(part('hand')).toContain('M'); expect(part('body')).toContain('M');
+});
+
+it('draws 21 joints and five fingertips per hand when MediaPipe decodes absent hand visibility as zero', () => {
+  const frame = hand();
+  const measured = frame.landmarks.map(p => ({ ...p, visibility: 0 }));
+  overlay!.pose({ ...frame, hands: ['Right', 'Left'].map((side, i) => ({
+    side, score: .97, points: measured.map(p => ({ ...p, y: p.y + i * .12 })),
+  })) });
+  const count = (part: string) => document.querySelector(`[data-tracking-part="${part}"]`)!.getAttribute('d')!.match(/M/g)?.length;
+  for (const part of ['fingers', 'second-fingers', 'hand', 'second-hand']) expect(count(part)).toBe(21);
+  for (const part of ['tips', 'second-tips']) expect(count(part)).toBe(5);
+  const partial = measured.map((p, i) => i === 8 ? { ...p, x: NaN } : p);
+  expect(skeletonPaths(partial, p => p).tips.match(/M/g)).toHaveLength(4);
 });

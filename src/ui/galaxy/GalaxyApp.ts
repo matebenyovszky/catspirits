@@ -9,12 +9,13 @@ import { RobotCamera } from '../../core/robot/RobotCamera';
 import type { PoseFrame } from '../../core/tracking/types';
 import { localizedHtml, t } from '../../i18n';
 import { bindSoundToggle } from '../audio/soundToggle';
+import { HandSkeleton } from '../hand/HandSkeleton';
 import { gameHeader } from '../shell/GameHeader';
 import { gameElements } from '../shell/gameElements';
 import './galaxy.css';
 
 type Point = { x: number; y: number };
-type Press = { side: HandSide; target?: HTMLButtonElement };
+type Press = { side: HandSide; target?: HTMLButtonElement; moved: boolean };
 const TURNS = {
   left: { x: 35, y: 0 }, right: { x: -35, y: 0 },
   up: { x: 0, y: -28 }, down: { x: 0, y: 28 },
@@ -87,7 +88,7 @@ const markup = () => localizedHtml(`${gameHeader('galaxy')}
       <details class="galaxy-help">
         <summary>Irányítás</summary>
         <p>Célozz és kattints vagy koppints. Húzással és a nyilakkal fordulsz. Tab és Enter billentyűvel elkaphatod a látható hernyókat.</p>
-        <p>Kamerával csippents a hernyóra vagy egy nyílra, majd engedd el. Tartott csippentéssel fordulhatsz. Két csippentési pont széthúzásával közelítesz.</p>
+        <p>Csippents a hernyóra vagy egy nyílra, majd engedd el. A nézetet ökölbe zárt kézzel is forgathatod. Két csippentést széthúzva közelíthetsz.</p>
       </details>
     </aside>
   </div>`);
@@ -106,6 +107,7 @@ export class GalaxyApp {
   private readonly rotation = new Euler(0, 0, 0, 'YXZ');
   private readonly pointers = new Map<number, Point>();
   private readonly handMarkers: Record<HandSide, HTMLElement>;
+  private readonly skeletons: Record<HandSide, HandSkeleton>;
   private readonly airpods: AirPodsLink;
   private aimed = new Set<HTMLButtonElement>();
   private head?: HeadMotion;
@@ -125,6 +127,7 @@ export class GalaxyApp {
     this.el = gameElements(root);
     this.stage = this.el('[data-galaxy-stage]');
     this.handMarkers = { Left: this.el('[data-galaxy-hand="Left"]'), Right: this.el('[data-galaxy-hand="Right"]') };
+    this.skeletons = { Left: new HandSkeleton(this.handMarkers.Left), Right: new HandSkeleton(this.handMarkers.Right) };
     try {
       this.view = new GalaxyView(this.stage, this.el('.galaxy-world'), this.el('.galaxy-targets'), this.game, id => this.activate(id));
     } catch (error) {
@@ -349,19 +352,21 @@ export class GalaxyApp {
       const hand = output.hands.find(item => item.side === side);
       cursor.hidden = !hand;
       if (!hand) continue;
-      const moving = this.press?.side === side && this.spatial.moved;
-      const aim = second ? hand.projectedContact : moving ? hand.freeAim : hand.cursor;
-      if (!output.grab && !output.cancel) {
+      const moving = this.press?.side === side && this.press.moved;
+      const aim = second ? hand.projectedContact : moving || hand.grip === 'fist' ? hand.freeAim : hand.cursor;
+      if (!output.grab && !output.cancel && hand.grip !== 'fist') {
         const heldTarget = this.press?.side === side && !moving ? this.press.target : undefined;
         const target = heldTarget ?? hitAt(moving ? aim : hand.cursor);
         if (target) aimed.add(target);
       }
       cursor.style.transform = `translate(${(aim.x * screen.width).toFixed(1)}px,${(aim.y * screen.height).toFixed(1)}px) translate(-50%,-50%)`;
-      cursor.classList.toggle('pinched', hand.pinched);
+      this.skeletons[side].draw(hand.points, { x: 1 - hand.contact.x, y: hand.contact.y }, aspect, time);
+      cursor.classList.toggle('pinched', hand.cursor.held);
       cursor.classList.toggle('together', !!together);
     }
     this.highlight(aimed);
-    this.cameraStatus(output.grab ? 'Kétkezes nagyítás' : output.hands.length
+    this.cameraStatus(output.grab ? 'Kétkezes nagyítás'
+      : output.hands.some(hand => hand.grip === 'fist' && hand.cursor.held) ? 'Forgatás ököllel' : output.hands.length
       ? 'Csippents egy célpontra vagy nyílra.' : 'Mutasd a nyitott kezed a kamerának.');
 
     if (this.view.travelling || this.pointers.size || this.game.complete) { this.resetHandPress(); return; }
@@ -378,13 +383,13 @@ export class GalaxyApp {
     if (!hand) return;
     const cursor = hand.cursor;
     if (cursor.edge === 'down') {
-      const target = hitAt(cursor);
-      this.press = { side: hand.side, target };
+      const target = hand.grip === 'pinch' ? hitAt(cursor) : undefined;
+      this.press = { side: hand.side, target, moved: false };
       this.spatial.reset();
     }
     if (cursor.edge === 'up') {
       const target = this.press?.target;
-      const click = !cursor.dragging && !this.spatial.moved;
+      const click = hand.grip === 'pinch' && !cursor.dragging && !this.press?.moved;
       this.resetHandPress();
       if (click && target?.isConnected && !target.disabled) target.click();
       return;
@@ -392,8 +397,10 @@ export class GalaxyApp {
     const target = this.press?.target;
     const canSteer = !target || (target.dataset.galaxyTarget && target.dataset.galaxyTarget !== CURRENT_GATE);
     if (cursor.held && this.press && canSteer) {
+      if (!hand.steering) { this.spatial.reset(); return; }
       const step = this.spatial.update(measurePalm(hand, aspect, screen), time);
       if (!step) return;
+      this.press.moved = true;
       this.view.turn(step.dx, step.dy);
       this.view.zoom(step.zoom);
       if (step.turn) {
