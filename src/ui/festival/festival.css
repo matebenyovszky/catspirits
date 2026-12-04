@@ -87,6 +87,11 @@
 .arc-levels a { padding: 8px 11px; border: 1px solid #53667c; border-radius: 6px; }
 .arc-levels a[aria-current] { color: #172f29; background: var(--accent); border-color: var(--accent); }
 .arc-room.arc-paint { width: min(1510px,100%); }
+.arc-room.arc-paint:not([data-game-expanded]) .arc-arena {
+  width: min(100%, max(250px, calc((100dvh - 60px) * 10 / 7)));
+  margin-inline: auto;
+  scroll-margin-top: 12px;
+}
 @media (min-width: 1000px) {
   .arc-paint .arc-layout { grid-template-columns: minmax(0, 1fr) minmax(200px, 240px); }
 }

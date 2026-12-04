@@ -182,8 +182,8 @@ export class FestivalApp {
       }
       if(generation!==this.generation)return;
       this.phase='playing';this.hud();this.board!.focus({preventScroll:true});
-      const playfield = this.id === 'paint' ? this.el('.arc-arena') : this.board!;
-      playfield.scrollIntoView?.({block:'nearest'});
+      if (this.id === 'paint') this.el('.arc-arena').scrollIntoView?.({block:'start'});
+      else this.board!.scrollIntoView?.({block:'nearest'});
       this.raf=requestAnimationFrame(now=>this.frame(now));
     } catch(error) {
       if(generation!==this.generation)return;
