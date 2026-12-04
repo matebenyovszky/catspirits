@@ -3,6 +3,7 @@ import { ChipAudio } from '../../core/audio/ChipAudio';
 import { BladeCamera } from '../../core/blade/BladeCamera';
 import { RobotCamera } from '../../core/robot/RobotCamera';
 import { cameraAccessError } from '../../core/tracking/SharedCamera';
+import { HAND_POINTER_ID } from '../hand/HandPointer';
 import { FestivalControls } from '../../core/festival/controls';
 import type { FestivalGame, FestivalId } from '../../core/festival/types';
 import { createMission } from '../../core/festival/missions';
@@ -16,23 +17,28 @@ import './festival.css';
 
 type Mode = 'wand' | 'hand' | 'touch';
 type Phase = 'ready' | 'loading' | 'playing' | 'paused' | 'over';
-const WIDTH = 800, HEIGHT = 560, ROUND = 75;
-const create = (id:FestivalId):FestivalGame => id === 'jungle' || id === 'ferry' || id === 'herd' ? createMission(id) : createWorkshop(id);
-const link = (id?:FestivalId) => `?game=arcade&lang=${getLanguage()}${id ? '&mission='+id : ''}`;
-const modeName = (mode:Mode) => mode === 'wand' ? say('Jelölőbot','Marker wand','Markierstab') : mode === 'hand' ? say('Szabad kéz','Bare hand','Freie Hand') : say('Kézkurzor','Hand cursor','Handcursor');
-const bestKey = (id:FestivalId,mode:Mode) => `catspirits.arcade.${id}.${mode}.v1`;
-function readBest(id:FestivalId,mode:Mode): number {
-  try { return Math.max(0,Number(localStorage.getItem(bestKey(id,mode))) || 0); } catch { return 0; }
+const WIDTH = 800, HEIGHT = 560;
+const create = (id:FestivalId, level=1):FestivalGame => id === 'jungle' || id === 'ferry' || id === 'herd' ? createMission(id,level) : createWorkshop(id);
+const link = (id?:FestivalId, level=1) => `?game=arcade&lang=${getLanguage()}${id ? '&mission='+id : ''}${level===2 ? '&level=2' : ''}`;
+const modeName = (mode:Mode) => mode === 'wand' ? say('Jelölőbot','Marker wand','Markierstab') : mode === 'hand' ? say('Kézzel','Hand tracking','Handsteuerung') : say('Egér / érintés','Mouse / touch','Maus / Touch');
+const bestKey = (id:FestivalId,mode:Mode,level:number) => {
+  const version = id==='herd' ? (level===2 ? 'bridge.v1' : 'v1') : id==='rover' ? 'v1' : 'v2';
+  return `catspirits.arcade.${id}.${mode}.${version}`;
+};
+function readBest(id:FestivalId,mode:Mode,level:number): number {
+  try { return Math.max(0,Number(localStorage.getItem(bestKey(id,mode,level))) || 0); } catch { return 0; }
 }
 function controlHelp(id:FestivalId,mode:Mode):string {
   if (mode==='wand') return say('Mutasd a kamerának a puha jelölőbotot. A markolattól a hegye felé két rózsaszín, majd két zöld gyűrű látszódjon.','Show the camera your soft marker wand. From grip to tip the rings are pink, pink, green, green.','Zeige der Kamera den weichen Stab. Vom Griff zur Spitze sind die Ringe rosa, rosa, grün und grün.');
   if (mode==='hand') return say('Nyisd ki a kezed. A tenyereddel célzol, csippentéssel aktiválsz, kézdöntéssel billentesz.','Open your hand. Aim with your palm, pinch to act and tilt your hand to balance.','Öffne die Hand. Ziele mit der Handfläche, löse mit einer Pinch-Geste aus und neige die Hand zum Balancieren.');
   if(id==='ferry') return say('Fel-le mozgással emelsz, balra-jobbra mozgással billentesz. Középen vízszintes.','Move up or down to lift, left or right to tilt. The centre is level.','Hoch und runter hebt, links und rechts kippt. In der Mitte ist das Brett waagerecht.');
-  return say('Mozgasd a kézkurzort, és csippents az akcióhoz. Billentyűvel a nyilak és a szóköz irányítanak.','Move the hand cursor and pinch to act. The arrows and Space also work.','Bewege den Handcursor und kneife zwei Finger zusammen. Pfeiltasten und Leertaste funktionieren ebenfalls.');
+  return say('Mozgasd az egeret vagy húzd az ujjad. Kattints vagy koppints az akcióhoz. A nyilak és a szóköz is működnek.','Move the mouse or drag a finger. Click or tap to act. The arrows and Space also work.','Bewege die Maus oder ziehe mit dem Finger. Klicke oder tippe für die Aktion. Pfeiltasten und Leertaste gehen auch.');
 }
 export class FestivalApp {
   private readonly abort = new AbortController();
   private readonly id = festivalId(new URLSearchParams(location.search).get('mission'));
+  private readonly level = this.id==='herd' && new URLSearchParams(location.search).get('level')==='2' ? 2 : 1;
+  private readonly duration = this.id==='jungle' || this.id==='ferry' ? 90 : 75;
   private readonly audio = new ChipAudio(this.id ?? 'jungle');
   private readonly controls = new FestivalControls();
   private readonly keys = new Set<string>();
@@ -44,7 +50,7 @@ export class FestivalApp {
   private camera?:BladeCamera|RobotCamera;
   private phase:Phase='ready';
   private mode:Mode='wand';
-  private remaining=ROUND;
+  private remaining=this.duration;
   private countdown=2;
   private raf=0;
   private generation=0;
@@ -75,10 +81,10 @@ export class FestivalApp {
     }
     this.board=this.el('[data-board]');
     this.ctx=this.board.getContext('2d') ?? undefined;
-    this.game=create(this.id);
+    this.game=create(this.id,this.level);
     if (this.id === 'rover') {
       this.rover = new RoverDisplay(root, () => this.draw(), this.abort.signal);
-      if (new URLSearchParams(location.search).get('view') === '3d') void this.rover.enable();
+      void this.rover.enable();
     }
     this.draw(); this.bind(); this.hud();
     if(!this.ctx) this.message(say('A böngészőben nem érhető el a rajzfelület.','Canvas is unavailable in this browser.','Diese Ansicht benötigt Canvas.'));
@@ -89,17 +95,24 @@ export class FestivalApp {
     return node as T;
   }
   private gallery():string {
-    return `<section class="arc-gallery"><div class="arc-intro"><div><h1>Motion <em>Arcade</em></h1></div><div class="arc-invite"><p>${say('Egy bot, hat küldetés. Válassz játékot egy 75 másodperces futamhoz.','One wand, six missions. Choose a game for a 75-second run.','Ein Stab, sechs Missionen. Wähle ein Spiel für eine 75-Sekunden-Runde.')}</p><button type="button" class="arc-demo-open" data-demo-open>▶ ${say('Standi bemutató','Booth demo','Stand-Demo')}</button></div></div>
+    return `<section class="arc-gallery"><div class="arc-intro"><div><h1>Motion <em>Arcade</em></h1></div><div class="arc-invite"><p>${say('Válassz a hat mozgásos küldetés közül.','Choose from six motion-controlled missions.','Wähle aus sechs Missionen mit Bewegungssteuerung.')}</p><button type="button" class="arc-demo-open" data-demo-open>▶ ${say('Standi bemutató','Booth demo','Stand-Demo')}</button></div></div>
       <div class="arc-grid">${ids.map(id=>`<a class="arc-card" style="--accent:${accents[id]}" data-route href="${link(id)}">
       <div class="arc-thumb"><canvas aria-hidden="true" data-preview="${id}" width="400" height="280"></canvas></div>
       <div class="arc-caption"><h2>${titles[id]}</h2><span aria-hidden="true">↗</span><p>${description(id)}</p></div></a>`).join('')}</div>${demoMarkup()}</section>`;
   }
   private room(id:FestivalId):string {
-    return `<section class="arc-room" data-game-frame style="--accent:${accents[id]}"><div class="arc-top"><a data-route href="${link()}">← Arcade</a><h1>${titles[id]}</h1><button type="button" data-pause hidden>${t('Szünet')}</button></div>
-      <div class="arc-layout"><section class="arc-arena"><div class="arc-stats"><span>${t('PONT')} <b data-score>0</b></span><span>${say('Idő','Time','Zeit')} <b data-time>75</b></span><span>${say('Rekord','Best','Rekord')} <b data-best>0</b></span></div>
+    const bridge = id === 'herd' && this.level === 2;
+    return `<section class="arc-room arc-${id}" data-game-frame style="--accent:${accents[id]}"><div class="arc-top"><a data-route href="${link()}">← Arcade</a><h1>${titles[id]}</h1><button type="button" data-pause hidden>${t('Szünet')}</button></div>
+      <div class="arc-layout"><section class="arc-arena"><div class="arc-stats"><span>${t('PONT')} <b data-score>0</b></span><span>${say('Idő','Time','Zeit')} <b data-time>${this.duration}</b></span><span>${say('Rekord','Best','Rekord')} <b data-best>0</b></span>
+      ${id==='build' ? `<span>${say('Lépés','Tiles','Felder')} <b data-steps>0</b></span>` : ''}
+      ${bridge ? `<span>${say('Leesés','Falls','Stürze')} <b data-falls>0</b></span>` : ''}</div>
       <div class="arc-screen"><canvas data-board width="${WIDTH}" height="${HEIGHT}" tabindex="0" aria-label="${titles[id]}"></canvas>${id==='rover' ? `<canvas data-rover-canvas width="800" height="560" aria-hidden="true" hidden></canvas><div class="arc-rover-hud" data-rover-hud hidden></div>` : ''}<div class="arc-screen-note" data-note role="status" hidden></div></div></section>
-      <aside class="arc-controls"><p class="arc-objective">${description(id)}</p><p>${instructions(id)}</p>
-      ${id==='rover' ? `<button data-rover-view aria-pressed="false">3D · ${say('Követőkamera','Chase camera','Verfolgerkamera')}</button><p data-rover-message role="status" hidden></p>` : ''}
+      <aside class="arc-controls"><p class="arc-objective">${description(id)}</p><p>${instructions(id,this.level)}</p>
+      ${id==='herd' ? `<nav class="arc-levels" aria-label="${say('Pálya','Course','Strecke')}">
+        <a data-route href="${link(id)}" ${this.level===1?'aria-current="page"':''}>${say('1. Rét','1. Meadow','1. Wiese')}</a>
+        <a data-route href="${link(id,2)}" ${bridge?'aria-current="page"':''}>${say('2. Híd','2. Bridge','2. Brücke')}</a>
+      </nav>` : ''}
+      ${id==='rover' ? `<p data-rover-message role="status" hidden></p>` : ''}
       <fieldset><legend>${say('Irányítás','Controls','Steuerung')}</legend>${(['wand','hand','touch'] as const).map(mode=>`<label><input type="radio" name="arc-mode" value="${mode}" ${mode==='wand'?'checked':''}>${modeName(mode)}</label>`).join('')}</fieldset>
       <p data-help>${controlHelp(id,'wand')}</p><button class="arc-start" data-start>${say('Játék indítása','Start game','Spiel starten')} ▸</button>
       <p data-result role="status"></p>${id==='build' || id==='rover' ? `<a data-route class="arc-robot-link" data-robot-link hidden href="?game=robot&level=2&lang=${getLanguage()}">${say('Most irányíts egy robotkart','Pilot a robot arm next','Jetzt einen Roboterarm steuern')} →</a>` : ''}<a data-route class="arc-more" href="${link()}">${say('Másik küldetés','Choose another mission','Andere Mission wählen')} →</a></aside></div></section>`;
@@ -113,12 +126,12 @@ export class FestivalApp {
       this.pause();
       this.mode=radio.value as Mode;
       // A change of input starts a separate leaderboard attempt.
-      this.phase='ready'; this.game=create(this.id!); this.remaining=ROUND; this.countdown=2;
+      this.phase='ready'; this.game=create(this.id!,this.level); this.remaining=this.duration; this.countdown=2;
       this.el('[data-result]').textContent=''; this.message(''); this.draw();
       this.el('[data-help]').textContent=controlHelp(this.id!,this.mode); this.hud();
     },{signal}));
     const position = (event:PointerEvent,action:boolean) => {
-      if(this.mode!=='touch' || this.phase!=='playing') return;
+      if(this.mode!=='touch' || this.phase!=='playing' || event.pointerId===HAND_POINTER_ID) return;
       const rect=board.getBoundingClientRect();
       if(!rect.width || !rect.height)return;
       this.x=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));
@@ -150,7 +163,7 @@ export class FestivalApp {
   private async start():Promise<void> {
     if (!this.id || !this.ctx || document.hidden || this.phase==='playing' || this.phase==='loading')return;
     const resume=this.phase==='paused', generation=++this.generation;
-    if(!resume) { this.audio.stop(); this.game=create(this.id); this.remaining=ROUND; }
+    if(!resume) { this.audio.stop(); this.game=create(this.id,this.level); this.remaining=this.duration; }
     this.phase='loading';this.el('[data-result]').textContent='';this.countdown=2;this.previous=0;this.wasTracked=false;this.missingSince=undefined;
     this.controls.reset(); this.pointerOnBoard=false; this.x=this.y=.5; this.pointer(false); this.hud();
     void this.audio.unlock();
@@ -169,7 +182,8 @@ export class FestivalApp {
       }
       if(generation!==this.generation)return;
       this.phase='playing';this.hud();this.board!.focus({preventScroll:true});
-      this.board!.scrollIntoView?.({block:'nearest'});
+      const playfield = this.id === 'paint' ? this.el('.arc-arena') : this.board!;
+      playfield.scrollIntoView?.({block:'nearest'});
       this.raf=requestAnimationFrame(now=>this.frame(now));
     } catch(error) {
       if(generation!==this.generation)return;
@@ -256,23 +270,28 @@ export class FestivalApp {
   private finish():void {
     this.halt();this.phase='over';this.audio.cue(this.game!.won ? 'finish' : this.game!.lost ? 'miss' : 'clear');
     const score=this.game!.score;
-    try {localStorage.setItem(bestKey(this.id!,this.mode),String(Math.max(readBest(this.id!,this.mode),score)));}catch{/* Optional score. */}
+    try {localStorage.setItem(bestKey(this.id!,this.mode,this.level),String(Math.max(readBest(this.id!,this.mode,this.level),score)));}catch{/* Optional score. */}
     const title=this.game!.won ? say('Küldetés teljesítve!','Mission complete!','Mission geschafft!') : this.game!.lost ? say('Küldetés vége','Mission over','Mission beendet') : say('Lejárt az idő','Time’s up','Zeit abgelaufen');
-    this.message(title);this.el('[data-result]').textContent=`${t('PONT')} · ${score}`;this.hud();
+    const elapsed = this.id==='build' ? ` · ${say('Eltelt idő','Elapsed','Vergangen')} ${Math.floor(this.duration-this.remaining)} s` : '';
+    this.message(title);this.el('[data-result]').textContent=`${t('PONT')} · ${score}${elapsed}`;this.hud();
   }
   private hud():void {
     if(!this.id)return;
-    const key=[this.phase,this.game?.score,Math.ceil(this.remaining),this.mode].join('.');
+    const steps = this.game?.steps ?? 0;
+    const falls = this.game?.falls ?? 0;
+    const key=[this.phase,this.game?.score,Math.ceil(this.remaining),this.mode,steps,falls].join('.');
     if(key===this.lastHud)return;this.lastHud=key;
     this.board?.toggleAttribute('data-hand-game-cursor',this.phase==='playing' && this.mode==='touch');
     this.el('[data-score]').textContent=String(this.game?.score??0);this.el('[data-time]').textContent=String(Math.ceil(this.remaining));
+    if (this.id==='build') this.el('[data-steps]').textContent=String(steps);
+    if (this.id==='herd' && this.level===2) this.el('[data-falls]').textContent=String(falls);
     const active=this.phase==='playing' || this.phase==='loading';
     if(this.pausedButton!==active || !active) {
       this.el('[data-pause]').hidden=!active;this.el('[data-start]').hidden=active;this.pausedButton=active;
     }
     if (this.id==='build' || this.id==='rover') this.el('[data-robot-link]').hidden=this.phase!=='over';
     if(!active) {
-      this.el('[data-best]').textContent=String(readBest(this.id,this.mode));
+      this.el('[data-best]').textContent=String(readBest(this.id,this.mode,this.level));
       this.el('[data-start]').textContent=this.phase==='paused' ? t('Folytatás') : this.phase==='over' ? say('Új futam','Play again','Neue Runde') : say('Játék indítása','Start game','Spiel starten');
     }
   }

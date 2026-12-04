@@ -1,3 +1,4 @@
+import { catParts, catCoat } from '../../core/art/VoxelCat';
 import * as THREE from 'three';
 import { roverCourse, type QuarryRover } from '../../core/festival/workshop';
 
@@ -178,18 +179,18 @@ export class RoverView3D {
 
   private buildRover():void {
     const shell:Batch=[], lamps:Batch=[];
-    // Six independently rolling tires, a stepped hull, and Bit's helmet
+    // Six independently rolling tires, a stepped hull, and the cube cat
     // visible above the cockpit. Rear slats leave the road centre readable.
     brick(shell,0,.4,0,1.19,.29,1.91,0x454265);
     brick(shell,0,.67,.04,1.16,.3,1.64,0xa397df);
     brick(shell,0,.87,-.27,.98,.20,1.03,0xc9bcdf);
     brick(shell,0,1.06,-.20,.78,.25,.78,0x30465d);
-    brick(shell,0,1.27,-.19,.68,.39,.57,0xa4c8d0);
-    brick(shell,0,1.28,.106,.58,.23,.036,0x263955);
+    for (const part of catParts) {
+      const size = .82;
+      const color = Number.parseInt((part.color ?? catCoat[1]).slice(1),16);
+      brick(shell,part.x*size,1.11-part.y*size,-.19+part.z*size*2,part.w*size,part.h*size,part.d*size*2,color);
+    }
     for(const side of [-1,1]) {
-      brick(shell,side*.24,1.52,-.2,.19,.16,.23,0xa4c8d0);
-      brick(shell,side*.285,1.62,-.2,.097,.10,.21,0xa4c8d0);
-      brick(lamps,side*.145,1.31,.128,.077,.078,.018,0x93fff2);
       brick(shell,side*.42,.87,.67,.23,.25,.52,0x685e91);
       brick(lamps,side*.42,.87,.943,.16,.083,.018,0xffad9e);
       brick(lamps,side*.61,.63,-.26,.05,.06,.84,0x80ffe2);

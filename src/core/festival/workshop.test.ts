@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { bridgeSocket, brushDocks, Convoy, PulsePainter, QuarryRover } from './workshop';
+import { bridgeSocket, brushDocks, catMotifs, Convoy, PulsePainter, QuarryRover } from './workshop';
 import type { FestivalInput } from './types';
 
 const input = (x: number,y: number,action=false,angle=0): FestivalInput =>
@@ -14,7 +14,7 @@ it('only confirms connected tiles and transports every convoy to its dock',()=>{
   const initial=bridgeSocket(3,0);
   hold(game,input(initial.x,initial.y,true),1);
   expect(game.trail).toEqual([1]);
-  for (const rows of [[1,2,2,1,2,2],[1,1,0,1,1,0],[1,1,1,1,1,1]]) {
+  for (const rows of [[1,2,2,1,2,2],[1,1,0,1,1,0],[2,2,1,0,1,1]]) {
     for(let i=0;i<rows.length;i++) {
       const p=bridgeSocket(i+1,rows[i]);
       hold(game,input(p.x,p.y),.52);
@@ -24,6 +24,7 @@ it('only confirms connected tiles and transports every convoy to its dock',()=>{
   }
   expect(game.won).toBe(true);
   expect(game.score).toBeGreaterThan(400);
+  expect(game.steps).toBe(18);
 });
 
 it('spends battery only while the convoy waits and ends if never supplied',()=>{
@@ -37,14 +38,12 @@ it('requires the matching brush and an ordered outline even when tapping rapidly
   const game=new PulsePainter();
   const dock=brushDocks[1];
   hold(game,input(dock.x,dock.y),.25);
-  hold(game,input(265,335,true),.4);
+  const first=catMotifs[0].dots[0]; hold(game,input(first.x,first.y,true),.4);
   expect(game.stroke).toBe(0);
   hold(game,input(brushDocks[0].x, brushDocks[0].y),.25);
-  hold(game,input(488,335,true),.2);
+  const wrong=catMotifs[0].dots[6]; hold(game,input(wrong.x,wrong.y,true),.2);
   expect(game.stroke).toBe(0);
-  for (const [x,y] of [[265,335],[265,218],[320,247],[375,196],[428,241],[488,206],[488,335],[380,363],[265,335]]) {
-    hold(game,input(x,y),.12);
-  }
+  for (const {x,y} of catMotifs[0].dots) hold(game,input(x,y),.12);
   expect(game.motif).toBe(1);
   expect(game.score).toBeGreaterThan(90);
   expect(game.brush).toBe(-1);
@@ -55,7 +54,7 @@ it('scores closure against the supplied audio beat phase',()=>{
     const game = new PulsePainter();
     const dock = brushDocks[0];
     hold(game,input(dock.x,dock.y),.25);
-    for(const [x,y] of [[265,335],[265,218],[320,247],[375,196],[428,241],[488,206],[488,335],[380,363],[265,335]]) {
+    for(const {x,y} of catMotifs[0].dots) {
       game.update(1/24,{...input(x,y),beatPhase});
     }
     return game.score;
@@ -65,11 +64,6 @@ it('scores closure against the supplied audio beat phase',()=>{
 
 it('paints the complete three-colour mural by continuously moving an actual tip through the displayed shape',()=>{
   const game=new PulsePainter();
-  const outlines = [
-    [[265,335],[265,218],[320,247],[375,196],[428,241],[488,206],[488,335],[380,363],[265,335]],
-    [[293,278],[310,255],[354,256],[370,272],[398,272],[414,255],[464,254],[451,287],[417,293],[399,276],[369,278],[343,297],[306,294],[293,278]],
-    [[326,311],[358,311],[376,327],[392,307],[412,319],[444,306]],
-  ];
   let x=400, y=275, frames=0;
   const sweepTo=(nextX:number,nextY:number) => {
     // Simulate a 24 Hz camera moving the tip at about 230 world pixels/s.
@@ -82,12 +76,12 @@ it('paints the complete three-colour mural by continuously moving an actual tip 
       frames++;
     }
   };
-  outlines.forEach((outline,index)=>{
+  catMotifs.forEach(({dots},index)=>{
     const dock=brushDocks[index];
     sweepTo(dock.x,dock.y);
     hold(game,input(x,y),.25);
     expect(game.brush).toBe(index);
-    for(const [nextX,nextY] of outline) sweepTo(nextX,nextY);
+    for(const {x:nextX,y:nextY} of dots) sweepTo(nextX,nextY);
     if(index<2){
       expect(game.motif).toBe(index+1);
       expect(game.won).toBe(false);

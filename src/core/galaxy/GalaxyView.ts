@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { deepSea, glowTexture, halo, luminousTree, moteCloud } from './Sea';
-import { starseed, stations, type Dive, type Larva, type Position } from './Dive';
+import { catParts } from '../art/VoxelCat';
+import { starseed, stations, type Dive, type Larva, type Position, type StrandedCat } from './Dive';
 import type { HeadMotion } from './AirPodsLink';
 import { t } from '../../i18n';
 
@@ -19,6 +20,7 @@ type Target = {
   radius: number;
 };
 type Creature = Target & { home: THREE.Vector3; forward: THREE.Vector3; beads: THREE.Mesh[]; phase: number };
+type CatTarget = Target & { home: THREE.Vector3; rescuedAt?: number };
 type Transition = {
   duration: number;
   curve: THREE.QuadraticBezierCurve3;
@@ -35,6 +37,7 @@ export class GalaxyView {
   private readonly motes = moteCloud();
   private readonly tree = luminousTree(this.map);
   private readonly creatures = new Map<string, Creature>();
+  private readonly cats = new Map<string, CatTarget>();
   private readonly targets = new Map<string, Target>();
   private readonly route = new THREE.Group();
   private readonly routeTrail: THREE.Sprite[];
@@ -84,6 +87,9 @@ export class GalaxyView {
     const eyeMaterial = new THREE.MeshBasicMaterial({ color: '#182335' });
     stations.flatMap(station => station.larvae).forEach((larva, index) => this.addCreature(larva, index, geometry, eyeMaterial));
 
+    const catGeometry = new THREE.BoxGeometry(1,1,1);
+    stations.flatMap(station => station.cats).forEach(cat => this.addCat(cat, catGeometry));
+
     const gateModel = new THREE.Group();
     const gateRing = new THREE.Mesh(new THREE.TorusGeometry(.55, .036, 8, 42),
       new THREE.MeshBasicMaterial({ color: '#8deeff' }));
@@ -122,7 +128,7 @@ export class GalaxyView {
     this.renderer.setSize(this.width, this.height, false);
   }
 
-  private addTarget(id: string, label: string, model: THREE.Group, kind: 'larva' | 'gate' | 'seed'): Target {
+  private addTarget(id: string, label: string, model: THREE.Group, kind: 'larva' | 'gate' | 'seed' | 'cat'): Target {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = `galaxy-target galaxy-target--${kind}`;
@@ -130,7 +136,7 @@ export class GalaxyView {
     button.setAttribute('aria-label', t(label));
     button.title = t(label);
     button.hidden = true;
-    if (kind !== 'larva') button.textContent = kind === 'seed' ? '✦' : '➜';
+    if (kind === 'seed' || kind === 'gate') button.textContent = kind === 'seed' ? '✦' : '➜';
     button.addEventListener('click', event => {
       // Keyboard and pinch activation already identify a specific button.
       if (event.detail === 0) {
@@ -178,6 +184,32 @@ export class GalaxyView {
     const creature = { ...target, home: asVector(larva.position), forward: asVector(larva.axis).normalize(), beads, phase: index * 1.74 };
     this.targets.set(larva.id, creature);
     this.creatures.set(larva.id, creature);
+  }
+
+  private addCat(cat: StrandedCat, geometry: THREE.BoxGeometry): void {
+    const model = new THREE.Group();
+    const coat = new THREE.MeshStandardMaterial({ color:cat.color, emissive:cat.color, emissiveIntensity:.28, roughness:.74 });
+    const dark = new THREE.MeshBasicMaterial({ color:'#142331' });
+    const nose = new THREE.MeshBasicMaterial({ color:'#ffe1cf' });
+    for (const part of catParts) {
+      const cube = new THREE.Mesh(geometry, part.color ? (part.x ? dark : nose) : coat);
+      cube.position.set(part.x, -part.y-.5, part.z*2);
+      cube.scale.set(part.w, part.h, part.d*2);
+      model.add(cube);
+    }
+    const glow = halo(this.map,cat.color,2.4,.74);
+    glow.position.z = -.45;
+    model.add(glow);
+    const target = this.addTarget(cat.id, 'Kockacica lementése', model, 'cat');
+    target.button.style.setProperty('--target','#ffdda0');
+    const entry = { ...target, home:asVector(cat.position) };
+    this.cats.set(cat.id,entry);
+    this.targets.set(cat.id,entry);
+  }
+
+  rescue(id: string): void {
+    const cat = this.cats.get(id);
+    if (cat && !this.reduced) cat.rescuedAt = performance.now();
   }
 
   enter(swim: boolean): void {
@@ -281,6 +313,22 @@ export class GalaxyView {
       const visible = present && nearby.some(larva => larva.id === id) && !this.game.collected(id);
       if (visible) this.swimCreature(creature, motion);
       this.project(creature, visible);
+    }
+    for (const [id, cat] of this.cats) {
+      const nearby = present && station.cats.some(target => target.id === id);
+      const rescued = this.game.collected(id);
+      if (!rescued) cat.rescuedAt = undefined;
+      cat.model.position.copy(cat.home);
+      cat.model.rotation.y = Math.atan2(this.eye.x-cat.home.x,this.eye.z-cat.home.z) - .24;
+      cat.model.scale.setScalar(1.33);
+      this.project(cat,nearby && !rescued);
+      const descent = cat.rescuedAt === undefined ? 1 : (time - cat.rescuedAt) / 1000;
+      if (nearby && rescued && descent < 1) {
+        const progress = clamp(descent,0,1);
+        cat.model.position.y -= 4.5 * progress * progress;
+        cat.model.scale.multiplyScalar(1 - progress * .65);
+        cat.model.visible = true;
+      }
     }
     this.route.visible = present && (this.game.canSwim || this.game.lookingForSeed);
     this.routeTrail.forEach((dot, i) => { dot.material.opacity = .52 + Math.sin(i * .68 - motion * 3.1) * .24; });

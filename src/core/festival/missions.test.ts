@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createMission } from './missions';
+import { createMission, ferryOpening, ferryOpenings, Herd, jungleTrail } from './missions';
 import { FestivalControls } from './controls';
 import type { FestivalGame, FestivalInput } from './types';
 
@@ -25,27 +25,26 @@ it('requires a real action in the jungle vine window; idle and blind early slash
 });
 it('allows a perfect run of dodges and precisely timed cuts with one wand',()=>{
   const game=createMission('jungle');
-  const lanes=[1,0,2,1,0,1,2,0,2,1,0,2];
+  const lanes=jungleTrail;
   const events:string[]=[];
   let gate=0,distance=3.8;
   while(gate<lanes.length){
     const barrier=gate%3===1;
-    const speed=1.25+gate*.034;
-    const action=distance>1 && distance-speed*frame<=1;
+    const speed=1.25+gate*.034+Math.max(0,gate-10)*.065;
+    const action=distance>.72 && distance-speed*frame<=.72;
     const cue=game.update(frame,{...open,x:.5+((barrier?(lanes[gate]+1)%3:lanes[gate])-1)*.29,action});
     if(cue)events.push(cue);
     distance-=speed*frame;
-    if(distance<=-.2){gate++;distance+=4.5;}
+    if(distance<=-.2){gate++;distance+=gate<11?4.5:4.10;}
   }
   expect(game.won).toBe(true);
-  expect(events).toEqual(Array(12).fill('correct'));
+  expect(events).toEqual(Array(16).fill('correct'));
 });
 it('tests ferry clearance and cargo balance independently',()=>{
   const safe=createMission('ferry'), tilted=createMission('ferry'), missed=createMission('ferry');
-  const centers=[.58,.40,.66,.49,.34,.63,.44,.55];
   let gate=0;
-  for(let i=0;i<4200&&!safe.won;i++)if(safe.update(frame,{...open,x:.31,y:centers[gate]+.04})==='correct')gate++;
-  expect(safe.won).toBe(true);expect(gate).toBe(8);
+  for(let i=0;i<4200&&!safe.won;i++)if(safe.update(frame,{...open,x:.31,y:ferryOpening(gate,(i+1)*frame)+.04})==='correct')gate++;
+  expect(safe.won).toBe(true);expect(gate).toBe(ferryOpenings.length);
   run(tilted,10,()=>({x:.31,y:.62,angle:1}));expect(tilted.lost).toBe(true);
   run(missed,32,()=>({x:.31,y:.87}));expect(missed.lost).toBe(true);
 });
@@ -98,17 +97,17 @@ function wandReplay(game:FestivalGame) {
   };
 }
 
-it('carries the passenger across all eight gates with noisy 15 Hz mirrored wand observations',()=>{
+it('carries the passenger across all twelve gates, including the moving finale, with noisy 15 Hz mirrored wand observations',()=>{
   const game=createMission('ferry'), replay=wandReplay(game);
-  const centers=[.58,.40,.66,.49,.34,.63,.44,.55];
   let gate=0, y=.55;
   while(!game.won&&!game.lost&&replay.time<75){
-    const target=centers[gate]+.04;
+    const target=ferryOpening(gate,replay.time-replay.missed*frame)+.04;
     y+=Math.sign(target-y)*Math.min(.006,Math.abs(target-y));
     if(replay.step(.43,y,.04*Math.sin(replay.time))==='correct')gate++;
   }
   expect(replay.missed).toBeGreaterThan(0);
-  expect(gate).toBe(8);expect(game.won).toBe(true);expect(replay.time).toBeLessThan(50);
+  expect(gate).toBe(ferryOpenings.length);expect(game.won).toBe(true);expect(replay.time).toBeLessThan(65);
+  expect(ferryOpening(11,1)).not.toBe(ferryOpening(11,2));
 });
 
 it('leads the flock home through the actual mirrored wand controls inside the round',()=>{
@@ -126,4 +125,27 @@ it('leads the flock home through the actual mirrored wand controls inside the ro
   }
   expect(replay.missed).toBeGreaterThan(0);
   expect(game.won).toBe(true);expect(replay.time).toBeLessThan(75);
+});
+
+it('counts a fall at the ravine, returns the strays to shore and still allows a safe crossing', () => {
+  const herd = new Herd(true);
+  for (const [from,to] of [[[.2,.35],[.4,.28]],[[.4,.28],[.66,.25]]] as const) {
+    run(herd,4,t => {
+      const f=Math.min(1,t/3);
+      return {x:from[0]+(to[0]-from[0])*f,y:from[1]+(to[1]-from[1])*f};
+    });
+  }
+  expect(herd.falls).toBeGreaterThan(0);
+  expect(herd.lost).toBe(false);
+  for (const [x,y] of [[.19,.38],[.23,.65],[.12,.45]]) {
+    let from = [x,y];
+    for (const to of [[x,y],[.34,.50],[.7,.50],[.842,.44]]) {
+      run(herd,4,t => {
+        const f=Math.min(1,t/2.95);
+        return {x:from[0]+(to[0]-from[0])*f,y:from[1]+(to[1]-from[1])*f};
+      });
+      from=to;
+    }
+  }
+  expect(herd.won).toBe(true);
 });

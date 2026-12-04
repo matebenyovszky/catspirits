@@ -1,7 +1,7 @@
 import { Euler } from 'three';
 import { ChipAudio } from '../../core/audio/ChipAudio';
 import { AirPodsLink, type HeadMotion, type HeadState } from '../../core/galaxy/AirPodsLink';
-import { Dive, starseed, stations, totalLarvae } from '../../core/galaxy/Dive';
+import { Dive, starseed, stations, totalCats, totalLarvae } from '../../core/galaxy/Dive';
 import { CURRENT_GATE, GalaxyView } from '../../core/galaxy/GalaxyView';
 import { HandGestures, TorsoLean, type HandSide } from '../../core/galaxy/gestures';
 import { measurePalm, SpatialGrip } from '../../core/galaxy/SpatialHand';
@@ -29,10 +29,11 @@ const markup = () => localizedHtml(`${gameHeader('galaxy')}
   <div class="galaxy-page">
     <div class="galaxy-frame" data-game-frame>
       <div class="galaxy-header">
-        <div><h1>Galaxisfa</h1><p>Ússz végig az ágakon, és keresd meg a Csillagmagot. Egy ágon belül bármilyen sorrendben elkaphatod a fényhernyókat.</p></div>
+        <div><h1>Galaxisfa</h1><p>Ússz végig az ágakon, gyűjtsd össze a fényhernyókat, és mentsd le a fennragadt kockacicákat.</p></div>
         <div class="galaxy-score">
           <div><span>Fényhernyók</span><output data-galaxy-score>0 / ${totalLarvae}</output></div>
           <div class="galaxy-pips" aria-hidden="true">${'<i></i>'.repeat(totalLarvae)}</div>
+          <div class="galaxy-cat-count"><span>Mentett kockacicák</span><output data-galaxy-cats>0 / ${totalCats}</output></div>
         </div>
       </div>
       <div class="galaxy-input">
@@ -74,7 +75,7 @@ const markup = () => localizedHtml(`${gameHeader('galaxy')}
         <div class="galaxy-finish" data-galaxy-finish hidden>
           <div class="galaxy-finish-gem" aria-hidden="true">✦</div>
           <h2 tabindex="-1">Megtaláltad a Csillagmagot!</h2>
-          <p>Mind a ${totalLarvae} fényhernyót begyűjtötted.</p>
+          <p>Mind a ${totalLarvae} fényhernyót begyűjtötted.</p><p>Minden kockacicát megmentettél.</p>
           <button type="button" class="galaxy-primary" data-galaxy-restart>Új merülés</button>
         </div>
       </section>
@@ -250,10 +251,12 @@ export class GalaxyApp {
       this.el('[data-galaxy-finish]').hidden = false;
       this.el('.galaxy-finish h2').focus({ preventScroll: true });
     } else {
-      const larva = this.game.catch(id);
-      if (!larva) return;
-      this.el('[data-galaxy-find]').textContent = t(larva.name);
-      this.el('[data-galaxy-note]').textContent = t(larva.note);
+      const cat = this.game.rescue(id);
+      const creature = cat ?? this.game.catch(id);
+      if (!creature) return;
+      if (cat) this.view.rescue(id);
+      this.el('[data-galaxy-find]').textContent = t(creature.name);
+      this.el('[data-galaxy-note]').textContent = t(creature.note);
       void this.audio.unlock().then(() => this.audio.cue('pick'));
       this.audio.play(this.game.stage);
       if (this.stage.contains(document.activeElement)) this.stage.focus({ preventScroll: true });
@@ -287,19 +290,21 @@ export class GalaxyApp {
   }
 
   private hud(): void {
-    const { stage, count, station, canSwim, canSwimBack, complete } = this.game;
+    const { stage, count, rescued, station, canSwim, canSwimBack, complete } = this.game;
     this.stage.style.setProperty('--current', station.color);
     this.el('[data-galaxy-location]').textContent = t(station.name);
     this.el('[data-galaxy-score]').textContent = `${count} / ${totalLarvae}`;
+    this.el('[data-galaxy-cats]').textContent = `${rescued} / ${totalCats}`;
     this.root.querySelectorAll('.galaxy-pips i').forEach((pip, index) => pip.classList.toggle('filled', index < count));
     this.root.querySelectorAll('.galaxy-route li').forEach((stop, index) => {
       stop.classList.toggle('visited', complete || (index !== stage && stations[index].larvae.length > 0 &&
-        stations[index].larvae.every(larva => this.game.collected(larva.id))));
+        this.game.stationComplete(index)));
       if (index === stage) stop.setAttribute('aria-current', 'step');
       else stop.removeAttribute('aria-current');
     });
     this.el('[data-galaxy-hint]').textContent = t(complete ? 'Merülés teljesítve.' : this.view?.travelling
-      ? 'Sodródás a következő ág felé…' : canSwim ? 'Megnyílt az út. Kövesd a világító áramlatot!' : station.hint);
+      ? 'Sodródás a következő ág felé…' : canSwim ? 'Megnyílt az út. Kövesd a világító áramlatot!' : station.cats.some(cat => !this.game.collected(cat.id))
+      ? 'Keresd a fényhernyókat és az ágon rekedt kockacicát.' : station.hint);
     const steering = !!this.view && !this.view.travelling && !complete;
     this.el<HTMLButtonElement>('[data-galaxy-swim]').disabled = !steering || !canSwim;
     this.el<HTMLButtonElement>('[data-galaxy-back]').disabled = !steering || !canSwimBack;

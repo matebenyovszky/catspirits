@@ -8,7 +8,7 @@ This repository contains the complete game, its own dependencies, tests and stat
 
 ## Galaxy Tree
 
-Choose **Galaxy Tree** in the game selector to dive through a 3D tree in a sea of stars. Catch sixteen glow caterpillars across eight branches, then find the Starseed on the far side of the trunk. Drag or use the arrows to turn. Click, tap, or use Tab and Enter to catch a visible caterpillar. With camera tracking, pinch over a caterpillar or an arrow. Hold a pinch to turn, or make a fist and turn your wrist to rotate the view without selecting anything. Spread two pinches to zoom in. AirPods head tracking uses the Tératlasz macOS helper on the local development port 5173 or preview port 4173.
+Choose **Galaxy Tree** in the game selector to dive through a 3D tree in a sea of stars. Catch four glow caterpillars on each branch and rescue the four cube cats, then find the Starseed beyond the trunk. Drag or use the arrows to turn. Click, tap, or use Tab and Enter to catch a visible caterpillar. With camera tracking, pinch over a caterpillar or an arrow. Hold a pinch to turn, or make a fist and turn your wrist to rotate the view without selecting anything. Spread two pinches to zoom in. AirPods head tracking uses the Tératlasz macOS helper on the local development port 5173 or preview port 4173.
 
 ## Run locally
 
@@ -116,4 +116,4 @@ Cyber Jumper and Bit Rescue use original voxel-style geometry: blocky characters
 
 ## Motion Arcade
 
-[Play the six festival missions](https://catspirits.com/?game=arcade) with a four-ring marker wand, an open hand, or mouse/touch. Each 75-second round has its own original synth theme and local best score per control mode. The clock waits when the camera loses the selected tool. [Hungarian booth guide and concept comparison](docs/festival-hu.md).
+[Play the six festival missions](https://catspirits.com/?game=arcade) with a four-ring marker wand, an open hand, or mouse/touch. Jungle Relay and Glow Ferry have 90-second rounds. The other missions have 75-second rounds. Each game has its own synth theme and local best scores. The clock waits when the camera loses the selected tool. [Hungarian booth guide and concept comparison](docs/festival-hu.md).

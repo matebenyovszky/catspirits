@@ -9,7 +9,7 @@ import { FestivalApp } from './FestivalApp';
 
 const { createGame, wand, hand, roverView } = vi.hoisted(() => ({
   createGame: vi.fn(() => ({
-    score: 0, won: false, lost: false, hull: 3, gates: 0, showsOwnAim: false,
+    score: 0, won: false, lost: false, hull: 3, gates: 0, showsOwnAim: false, falls: 0, steps: 0,
     draw: vi.fn(), update: vi.fn<FestivalGame['update']>(() => null),
   })),
   roverView: { open: vi.fn(), draw: vi.fn(), dispose: vi.fn() },
@@ -54,8 +54,8 @@ let root: HTMLElement;
 let app: FestivalApp | undefined;
 let clock: number;
 let callbacks: Map<number, FrameRequestCallback>;
-function mount(mission?: string) {
-  history.replaceState(null, '', '?game=arcade&lang=en' + (mission ? '&mission=' + mission : ''));
+function mount(mission?: string, level = 1) {
+  history.replaceState(null, '', '?game=arcade&lang=en' + (mission ? '&mission=' + mission : '')+(level===2?'&level=2':''));
   app = new FestivalApp(root);
 }
 const el = <T extends HTMLElement = HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
@@ -164,7 +164,7 @@ describe('festival gallery and camera lifecycle', () => {
     start(); await Promise.resolve();
     advance(60);
     const game = currentGame();
-    expect(game.update).not.toHaveBeenCalled(); expect(el('[data-time]').textContent).toBe('75');
+    expect(game.update).not.toHaveBeenCalled(); expect(el('[data-time]').textContent).toBe('90');
     advance(75, wandSample);
     expect(game.update).toHaveBeenCalled();
     expect(game.update.mock.calls[0][1]).toMatchObject({ x: .75, y: .4, action: false });
@@ -210,12 +210,12 @@ describe('festival gallery and camera lifecycle', () => {
 });
 
 describe('festival practice round', () => {
-  it('keeps a 75-second booth round on clock time even on a 10 Hz display', () => {
+  it('keeps a 90-second ferry round on clock time even on a 10 Hz display', () => {
     mount('ferry');
     mode('touch');
     start();
     const game = currentGame();
-    for (let i = 0; i <= 770; i++) {
+    for (let i = 0; i <= 930; i++) {
       clock += 100;
       const pending = [...callbacks.values()];
       callbacks.clear();
@@ -249,22 +249,20 @@ describe('festival practice round', () => {
     expect(wand.start).not.toHaveBeenCalled(); expect(hand.start).not.toHaveBeenCalled();
   });
 
-  it('switches rover views without restarting and keeps playing after loss of WebGL', async () => {
+  it('opens the 3D rover by default and keeps playing after loss of WebGL', async () => {
     mount('rover'); mode('touch'); start(); advance(70);
     const game = currentGame(), board = el<HTMLCanvasElement>('[data-board]');
-    const toggle = el('[data-rover-view]');
-    expect(roverView.open).not.toHaveBeenCalled();
-    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(root.querySelector('[data-rover-view]')).toBeNull();
     const before = Number(el('[data-time]').textContent);
-    toggle.click(); await vi.dynamicImportSettled(); advance(24);
-    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    await vi.dynamicImportSettled(); advance(24);
     const gl = el<HTMLCanvasElement>('[data-rover-canvas]');
+    expect(gl.hidden).toBe(false);
     expect(roverView.open).toHaveBeenCalledWith(gl);
     expect(roverView.draw).toHaveBeenCalledWith(game);
     const active = Number(el('[data-time]').textContent);
     expect(active).toBeLessThan(before);
     gl.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
-    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(gl.hidden).toBe(true);
     expect(roverView.dispose).toHaveBeenCalledOnce();
 
     const draws = roverView.draw.mock.calls.length;
@@ -294,7 +292,7 @@ describe('festival practice round', () => {
     expect(el('[data-best]').textContent).toBe('36');
     mode('wand'); expect(el('[data-best]').textContent).toBe('0');
     mode('touch'); expect(el('[data-best]').textContent).toBe('36');
-    expect(localStorage.getItem('catspirits.arcade.paint.touch.v1')).toBe('36');
+    expect(localStorage.getItem('catspirits.arcade.paint.touch.v2')).toBe('36');
     expect(wand.start).not.toHaveBeenCalled(); expect(hand.start).not.toHaveBeenCalled();
   });
 });
@@ -326,4 +324,15 @@ it('draws the native brush without the extra reticle and clears it when the hand
   expect(el('[data-board]').hasAttribute('data-hand-game-cursor')).toBe(true);
   el('[data-pause]').click();
   expect(el('[data-board]').hasAttribute('data-hand-game-cursor')).toBe(false);
+});
+
+it('links both Meadow courses and gives the bridge its own fall counter and record', () => {
+  localStorage.setItem('catspirits.arcade.herd.wand.v1','255');
+  mount('herd',2);
+  expect(createGame).toHaveBeenLastCalledWith('herd',2);
+  expect(el('.arc-levels [aria-current=page]').textContent).toBe('2. Bridge');
+  expect(el('[data-falls]').textContent).toBe('0');
+  expect(el('[data-best]').textContent).toBe('0');
+  expect([...root.querySelectorAll('[name=arc-mode]')].map(radio => radio.parentElement?.textContent?.trim()))
+    .toEqual(['Marker wand','Hand tracking','Mouse / touch']);
 });

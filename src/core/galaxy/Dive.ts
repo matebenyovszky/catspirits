@@ -1,6 +1,7 @@
 export type Position = readonly [number, number, number];
 export type Larva = { id: string; name: string; note: string; position: Position; color: string; axis: Position };
-type Station = {
+export type StrandedCat = { id: string; name: string; note: string; position: Position; color: string };
+type Branch = {
   name: string;
   hint: string;
   color: string;
@@ -12,9 +13,9 @@ type Station = {
   larvae: readonly Larva[];
 };
 
-export const stations: readonly Station[] = [
+const branches: readonly Branch[] = [
   {
-    name: 'Derengő gyökerek', hint: 'A két fényhernyó a gyökerek külső ívén úszik.', color: '#73ffe2',
+    name: 'Derengő gyökerek', hint: 'A fényhernyók a gyökerek külső ívén úsznak.', color: '#73ffe2',
     center: [0, 1.7, .2], distance: 33, yaw: .17, pitch: .105, gate: [5.7, -.55, 3.2],
     larvae: [
       { id: 'mint', name: 'Mentauszony', note: 'A gyökerek fényéből táplálkozik.', position: [-5.3, -2.8, 4.4], color: '#97ffe5', axis: [1, .23, .15] },
@@ -22,7 +23,7 @@ export const stations: readonly Station[] = [
     ],
   },
   {
-    name: 'Korallág', hint: 'Keresd a lila sodrásban cikázó két fényhernyót.', color: '#ffa8d5',
+    name: 'Korallág', hint: 'Keresd a lila sodrásban cikázó fényhernyókat.', color: '#ffa8d5',
     center: [4.9, 1.4, 1.5], distance: 16, yaw: .85, pitch: .23, gate: [2.1, 5.3, 4.3],
     larvae: [
       { id: 'rose', name: 'Rózsafodor', note: 'Fényjelekkel tartja a kapcsolatot a rajával.', position: [4.1, 2.5, 4.5], color: '#ffa7d9', axis: [1, .48, -.45] },
@@ -46,7 +47,7 @@ export const stations: readonly Station[] = [
     ],
   },
   {
-    name: 'Holdzátony', hint: 'A zátony íve alatt két ezüstös hernyó úszik.', color: '#b7b4ff',
+    name: 'Holdzátony', hint: 'A zátony körül ezüstös hernyók úsznak.', color: '#b7b4ff',
     center: [-12.1, 7.8, -9.5], distance: 18.6, yaw: -2.34, pitch: .19, gate: [-6.95, 10.3, -11],
     larvae: [
       { id: 'moon', name: 'Holduszony', note: 'Az árnyékban fényesebbre vált a színe.', position: [-15.15, 8.75, -13.0], color: '#e6dcff', axis: [.85, .17, .25] },
@@ -70,7 +71,7 @@ export const stations: readonly Station[] = [
     ],
   },
   {
-    name: 'Mélyvízi gyökerek', hint: 'A két utolsó fény a mély gyökerek körül kering.', color: '#e4a9ff',
+    name: 'Mélyvízi gyökerek', hint: 'Az utolsó fényhernyók a mély gyökerek körül keringenek.', color: '#e4a9ff',
     center: [-7.2, -10.65, -7.65], distance: 20.5, yaw: -2.49, pitch: .145, gate: [-3.48, -7.92, -9.7],
     larvae: [
       { id: 'lantern', name: 'Mélységi lámpás', note: 'A gyökerek sötétjében a saját fénye mutatja az utat.', position: [-11.15, -7.5, -10.4], color: '#ffb5ed', axis: [-.73, -.1, -.5] },
@@ -83,20 +84,64 @@ export const stations: readonly Station[] = [
   },
 ];
 
+const cat = (id: string, position: Position, color: string): StrandedCat => ({
+  id, position, color, name: 'Kockacica megmentve!', note: 'A cica biztonságban lejutott az ágról.',
+});
+const catsByBranch: Readonly<Record<number, StrandedCat>> = {
+  0: cat('cat-roots', [-8.4,-3.9,4.0], '#50cdae'),
+  2: cat('cat-canopy', [-2.7,7.8,1.5], '#a88cf0'),
+  3: cat('cat-aurora', [-13.1,14.6,2.25], '#50cdae'),
+  5: cat('cat-sun', [12.9,17.1,-3.4], '#f4ba63'),
+};
+
+type Station = Branch & { readonly cats: readonly StrandedCat[] };
+export const stations: readonly Station[] = branches.map((branch, index) => {
+  const cat = catsByBranch[index];
+  const cats = cat ? [cat] : [];
+  if (!branch.larvae.length) return { ...branch, cats };
+  const larvae = [...branch.larvae];
+  const [cx,cy,cz] = branch.center;
+  const rightX = Math.cos(branch.yaw), rightZ = -Math.sin(branch.yaw);
+  const forwardX = Math.sin(branch.yaw), forwardZ = Math.cos(branch.yaw);
+  const occupied = [...larvae, ...cats].map(target => target.position);
+  const offsets = [[-.23,.16],[.23,.12],[-.23,-.13],[.23,-.18],[-.04,-.21],[.13,.22]] as const;
+  const candidates = offsets.map(([x,y]): Position => [
+    cx + rightX*x*branch.distance + forwardX*2.7, cy+y*branch.distance,
+    cz + rightZ*x*branch.distance + forwardZ*2.7,
+  ]);
+  const spacing = (p: Position) => Math.min(...occupied.map(q =>
+    Math.hypot((p[0]-q[0])*rightX+(p[2]-q[2])*rightZ,p[1]-q[1])));
+  for (let extra = 0; extra < 2; extra++) {
+    candidates.sort((a,b) => spacing(b)-spacing(a));
+    const position = candidates.shift()!;
+    occupied.push(position);
+    larvae.push({
+      id: `branch-${index}-swimmer-${extra}`, position,
+      name: extra ? 'Csillámpor' : 'Fényuszony',
+      note: 'Az ág körüli áramlatban úszik.', color: branch.larvae[extra].color,
+      axis: [rightX*(extra ? -.8 : .8),.24,rightZ*(extra ? -.8 : .8)],
+    });
+  }
+  return { ...branch, larvae, cats };
+});
+
 export const starseed = { id: 'starseed', position: [-3.6, 2.0, -4.2] as Position, color: '#fff0b2' };
 export const totalLarvae = stations.reduce((count, station) => count + station.larvae.length, 0);
+export const totalCats = Object.keys(catsByBranch).length;
 
 export class Dive {
   private index = 0;
   private caught = new Set<string>();
+  private savedCats = new Set<string>();
   private found = false;
 
   get stage(): number { return this.index; }
   get station(): Station { return stations[this.index]; }
   get count(): number { return this.caught.size; }
+  get rescued(): number { return this.savedCats.size; }
   get complete(): boolean { return this.found; }
   get canSwim(): boolean {
-    return !!this.station.gate && this.station.larvae.every(larva => this.caught.has(larva.id));
+    return !!this.station.gate && this.stationComplete(this.index);
   }
   get canSwimBack(): boolean { return this.index > 0 && !this.found; }
   get lookingForSeed(): boolean { return this.index === stations.length - 1 && !this.found; }
@@ -104,10 +149,23 @@ export class Dive {
   reset(): void {
     this.index = 0;
     this.caught.clear();
+    this.savedCats.clear();
     this.found = false;
   }
 
-  collected(id: string): boolean { return this.caught.has(id); }
+  collected(id: string): boolean { return this.caught.has(id) || this.savedCats.has(id); }
+
+  stationComplete(index: number): boolean {
+    const { larvae, cats } = stations[index];
+    return larvae.every(larva => this.caught.has(larva.id)) && cats.every(cat => this.savedCats.has(cat.id));
+  }
+
+  rescue(id: string): StrandedCat | undefined {
+    const cat = this.station.cats.find(target => target.id === id);
+    if (!cat || this.savedCats.has(id)) return;
+    this.savedCats.add(id);
+    return cat;
+  }
 
   catch(id: string): Larva | undefined {
     const larva = this.station.larvae.find(target => target.id === id);

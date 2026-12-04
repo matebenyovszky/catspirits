@@ -193,3 +193,6 @@
 .galaxy-frame[data-game-expanded] .galaxy-score { padding: 7px 10px; }
 .galaxy-frame[data-game-expanded] .galaxy-pips { margin-top: 5px; }
 .galaxy-frame[data-game-expanded] .galaxy-stage { border-radius: 9px; }
+
+.galaxy-cat-count { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-top:10px; }
+.galaxy-target--cat { border-radius:14px; }

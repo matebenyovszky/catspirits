@@ -68,7 +68,6 @@
 
 .arc-screen [data-rover-canvas] { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 .arc-rover-hud { position:absolute; top:10px; left:12px; padding:4px 9px; background:#102131d9; border-radius:5px; color:#e0fffc; font-size:13px; font-weight:740; pointer-events:none; }
-.arc-controls [data-rover-view][aria-pressed=true] { color:#a3f5dc; border-color:#85d9bc; }
 .arc-controls [data-rover-message] { margin-top:7px; }
 
 .arc-controls .arc-robot-link { display:block; color:var(--accent); margin:10px 0; }
@@ -81,4 +80,13 @@
 @media (min-width: 801px) {
   .arc-room[data-game-expanded] .arc-layout { grid-template-columns: minmax(0, 1fr) clamp(215px, 25vw, 320px); }
   .arc-room[data-game-expanded] .arc-controls { max-height: calc(100dvh - var(--camera-preview-space) - var(--game-edge-top) - 50px); overflow: auto; }
+}
+
+.arc-stats { flex-wrap: wrap; }
+.arc-levels { display: flex; gap: 7px; flex-wrap: wrap; margin-block: 12px; }
+.arc-levels a { padding: 8px 11px; border: 1px solid #53667c; border-radius: 6px; }
+.arc-levels a[aria-current] { color: #172f29; background: var(--accent); border-color: var(--accent); }
+.arc-room.arc-paint { width: min(1510px,100%); }
+@media (min-width: 1000px) {
+  .arc-paint .arc-layout { grid-template-columns: minmax(0, 1fr) minmax(200px, 240px); }
 }

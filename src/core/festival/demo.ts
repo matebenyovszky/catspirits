@@ -1,5 +1,5 @@
 import type { FestivalId, FestivalInput } from './types';
-import { bridgeSocket, brushDocks } from './workshop';
+import { bridgeSocket, brushDocks, catMotifs } from './workshop';
 
 type Key = readonly [time: number, x: number, y: number, angle?: number];
 type Gesture = { keys: readonly Key[]; actions?: readonly number[] };
@@ -42,14 +42,10 @@ const gallery: Record<FestivalId, Gesture> = {
   },
   build:bridgeDemo(),
   paint:{
-    // Pick up the mint nib, draw the ears and close the silhouette. Then
-    // switch to violet and start the visor while the mint outline stays lit.
     keys:[reach(0,brushDocks[0]), reach(.45,brushDocks[0]),
-      ...([[1.15,265,335],[1.9,265,218],[2.38,320,247],[2.96,375,196],[3.55,428,241],
-        [4.14,488,206],[4.94,488,335],[5.66,380,363],[6.35,265,335]] as const).map(([t,x,y])=>reach(t,{x,y})),
-      reach(7.5,brushDocks[1]),reach(8,brushDocks[1]),
-      ...([[8.8,293,278],[9.18,310,255],[9.55,354,256],[9.91,370,272],[10.25,398,272],
-        [10.56,414,255],[11.12,464,254],[11.49,451,287],[12,417,293]] as const).map(([t,x,y])=>reach(t,{x,y}))],
+      ...catMotifs[0].dots.map((p,i)=>reach(1.25+i*.36,p)),
+      reach(9.55,brushDocks[1]),reach(10.03,brushDocks[1]),
+      ...catMotifs[1].dots.map((p,i)=>reach(10.8+i*1.12,p))],
   },
   rover:{
     // Centered tip shows that tilting the wand alone steers. Brief height

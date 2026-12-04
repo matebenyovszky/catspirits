@@ -3,6 +3,8 @@ export type FestivalInput = { x: number; y: number; angle: number; action: boole
 export type FestivalCue = 'correct' | 'wrong' | 'grab' | null;
 export interface FestivalGame {
   readonly showsOwnAim?: boolean;
+  readonly steps?: number;
+  readonly falls?: number;
   score: number;
   won: boolean;
   lost: boolean;

@@ -1,3 +1,4 @@
+import { drawVoxelCat as pet } from '../art/VoxelCat';
 import type { FestivalGame, FestivalInput } from './types';
 
 type Cue = ReturnType<FestivalGame['update']>;
@@ -31,17 +32,6 @@ function block(c:Ctx,x:number,y:number,w:number,h:number,d:number,p:Paint):void 
   rect(c,p[1],left,top,w,h);
   polygon(c,p[0],[left,top,left+d,top-d*.56,right+d,top-d*.56,right,top]);
   polygon(c,p[2],[right,top,right+d,top-d*.56,right+d,y-d*.56,right,y]);
-}
-function pet(c:Ctx,x:number,y:number,size:number,p:Paint, phase:number):void {
-  const bob=Math.sin(phase)*size*.035; y+=bob;
-  block(c,x-size*.24,y,size*.19,size*.20,size*.15,p);
-  block(c,x+size*.24,y,size*.19,size*.20,size*.15,p);
-  block(c,x,y-size*.14,size*.83,size*.66,size*.29,p);
-  for(const s of [-1,1]) {
-    block(c,x+s*size*.31,y-size*.8,size*.19,size*.25,size*.13,p);
-    rect(c,'#142331',x+s*size*.19-size*.055,y-size*.59,size*.10,size*.13);
-  }
-  rect(c,'#ffe1cf',x-size*.055,y-size*.41,size*.11,size*.07);
 }
 function number(c:Ctx,value:number,x:number,y:number,size:number,color:string):void {
   c.font=`800 ${Math.max(10,size)}px ui-monospace, monospace`; c.textAlign='center'; c.fillStyle=color; c.fillText(String(value),x,y);
@@ -115,7 +105,10 @@ abstract class Mission implements FestivalGame {
   protected hurt():Cue { this.hearts--; this.lost=this.hearts<=0; this.flash=.55; this.good=false; return 'wrong'; }
 }
 
-const trail = [1,0,2,1,0,1,2,0,2,1,0,2];
+export const jungleTrail = [1,0,2,1,0,1,2,0,2,1,0,2,1,2,0,1] as const;
+const vineWindow = (index: number) => index < 10 ? 1.32 : Math.max(.89, 1.25 - (index - 10) * .072);
+const gateSpacing = (index: number) => index < 11 ? 4.5 : 4.10;
+const barricade = (index: number) => index % 3 === 1;
 const laneX = (lane:number) => .5 + (lane-1)*.29;
 function pathAt(z:number):{xScale:number;y:number;size:number} {
   const f=1/(1+Math.max(-.4,z)*.46);
@@ -130,19 +123,19 @@ class Jungle extends Mission {
   private swing=0;
   private cut=false;
   private streak=0;
-  private get barrier():boolean { return this.gateIndex%3===1; }
+  private get barrier():boolean { return barricade(this.gateIndex); }
   update(dt:number,input:FestivalInput):Cue {
     dt=this.advance(dt); if(!dt) return null;
     this.runner=approach(this.runner,clamp(input.x,.15,.85),1.35,dt);
-    this.distance-=dt*(1.25+this.gateIndex*.034);
+    this.distance-=dt*(1.25+this.gateIndex*.034+Math.max(0,this.gateIndex-10)*.065);
     this.swing=Math.max(0,this.swing-dt);
-    const onLane=Math.abs(this.runner-laneX(trail[this.gateIndex]))<.14;
+    const onLane=Math.abs(this.runner-laneX(jungleTrail[this.gateIndex]))< (this.gateIndex < 11 || this.barrier ? .14 : .111);
     if(input.action) {
       this.swing=.25;
-      if(!this.barrier&&!this.cut&&this.distance<=1.32&&this.distance>=-.18&&onLane){
+      if(!this.barrier&&!this.cut&&this.distance<=vineWindow(this.gateIndex)&&this.distance>=-.18&&onLane){
         this.cut=true;
         const gate=pathAt(this.distance);
-        this.burst(400+(trail[this.gateIndex]-1)*gate.xScale,gate.y-60*gate.size,'#c1ffe4');
+        this.burst(400+(jungleTrail[this.gateIndex]-1)*gate.xScale,gate.y-60*gate.size,'#c1ffe4');
         return this.reward(100+Math.min(6,++this.streak)*12);
       }
     }
@@ -150,8 +143,8 @@ class Jungle extends Mission {
     const cleared=this.barrier?!onLane:this.cut;
     const cue=cleared?(this.barrier?this.reward(80):null):this.hurt();
     if(!cleared) this.streak=0;
-    this.gateIndex++; this.distance+=4.5; this.cut=false;
-    this.won=this.gateIndex===trail.length&&!this.lost;
+    this.gateIndex++; this.distance+=gateSpacing(this.gateIndex); this.cut=false;
+    this.won=this.gateIndex===jungleTrail.length&&!this.lost;
     return cue;
   }
   protected paint(c:Ctx):void {
@@ -176,17 +169,17 @@ class Jungle extends Mission {
         block(c,x+8*scale,p.y-height-16*scale,55*scale,29*scale,22*scale,mint);
       }
     }
-    const near=pathAt(1.32);
+    const near=pathAt(vineWindow(this.gateIndex));
     line(c,'#95e7b5',2,400-near.xScale*1.5,near.y,400+near.xScale*1.5,near.y);
     for(let ahead=2;ahead>=0;ahead--){
       const i=this.gateIndex+ahead;
-      if(i>=trail.length||ahead===0&&this.cut) continue;
-      const z=this.distance+4.5*ahead,p=pathAt(z),x=400+(trail[i]-1)*p.xScale,s=p.size;
-      if(i%3===1){
+      if(i>=jungleTrail.length||ahead===0&&this.cut) continue;
+      const z=this.distance+(ahead ? gateSpacing(this.gateIndex+1) : 0)+(ahead===2 ? gateSpacing(this.gateIndex+2) : 0),p=pathAt(z),x=400+(jungleTrail[i]-1)*p.xScale,s=p.size;
+      if(barricade(i)){
         block(c,x,p.y,129*s,65*s,18*s,rust);
         for(const side of [-1,1]) line(c,'#ffe0b6',6*s,x+side*22*s,p.y-49*s,x-side*22*s,p.y-15*s);
       }else{
-        const bright=z<=1.32;
+        const bright=z<=vineWindow(i);
         block(c,x-45*s,p.y,13*s,116*s,10*s,teal); block(c,x+45*s,p.y,13*s,116*s,10*s,teal);
         for(let j=0;j<3;j++) line(c,bright?'#a8ffdb':'#66ba95',7*s,x-39*s,p.y-(29+j*27)*s,x+40*s,p.y-(48+j*27)*s);
         const cy=p.y-72*s;
@@ -199,11 +192,15 @@ class Jungle extends Mission {
     const a=this.swing>0?-1.6+(1-this.swing/.25)*2.25:-.85;
     line(c,'#337b86',11,x+25,477,x+25+Math.cos(a)*77,477+Math.sin(a)*77);
     line(c,'#b1ffee',5,x+25,477,x+25+Math.cos(a)*77,477+Math.sin(a)*77);
-    progress(c,trail.length,this.gateIndex,this.hearts);
+    progress(c,jungleTrail.length,this.gateIndex,this.hearts);
   }
 }
 
-const openings=[.58,.40,.66,.49,.34,.63,.44,.55];
+export const ferryOpenings = [.58,.40,.66,.49,.34,.63,.44,.55,.42,.60,.48,.56] as const;
+const ferryGap = (index: number) => index < 8 ? .35 - index * .009 : .267 - (index - 8) * .012;
+export function ferryOpening(index: number, time: number): number {
+  return ferryOpenings[index] + (index < 8 ? 0 : Math.sin(time * (1.05 + (index - 8) * .13) + index) * .05);
+}
 /** Side-scrolling ferry. The cargo has inertia and gravity along a tiltable deck. */
 class Ferry extends Mission {
   private x=.31; private y=.53; private tilt=0; private roll=0; private velocity=0;
@@ -213,7 +210,7 @@ class Ferry extends Mission {
   private gateTouched=false;
   private clearance=1;
   private fall:{x:number;y:number;vx:number;age:number}|null=null;
-  private get gap():number { return .35-this.gate*.009; }
+  private get gap():number { return ferryGap(this.gate); }
   update(dt:number,input:FestivalInput):Cue {
     dt=this.advance(dt); if(!dt) return null;
     if(this.fall) {
@@ -249,8 +246,8 @@ class Ferry extends Mission {
     const gateHalfWidth = .03;
     if (station > deckRadius + gateHalfWidth) return null;
     if (station >= -deckRadius - gateHalfWidth) {
-      const low = openings[this.gate] - this.gap / 2;
-      const high = openings[this.gate] + this.gap / 2;
+      const low = ferryOpening(this.gate, this.elapsed) - this.gap / 2;
+      const high = ferryOpening(this.gate, this.elapsed) + this.gap / 2;
       const deckLeft = clamp(station - gateHalfWidth, -deckRadius, deckRadius);
       const deckRight = clamp(station + gateHalfWidth, -deckRadius, deckRadius);
       const y1 = this.y + deckLeft * Math.tan(this.tilt) * W / H;
@@ -279,7 +276,7 @@ class Ferry extends Mission {
     this.gateX += .79;
     this.clearance = 1;
     this.gateTouched = false;
-    this.won = this.gate === openings.length && !this.lost;
+    this.won = this.gate === ferryOpenings.length && !this.lost;
     return cue;
   }
   protected paint(c:Ctx):void {
@@ -288,13 +285,15 @@ class Ferry extends Mission {
       const x=((i*89-this.elapsed*22)%980+980)%980-80,y=430+i%4*32;
       block(c,x,y,66,14,19,slate); block(c,x,y-12,69,6,22,teal);
     }
-    for(let i=this.gate>0?-1:0;i<2&&this.gate+i<openings.length;i++){
-      const x=(this.gateX+i*.79)*W,center=openings[this.gate+i]*H;
-      const top=center-this.gap*H/2,bottom=center+this.gap*H/2;
+    for(let i=this.gate>0?-1:0;i<2&&this.gate+i<ferryOpenings.length;i++){
+      const index = this.gate + i;
+      const x = (this.gateX + i * .79) * W, center = ferryOpening(index, this.elapsed) * H;
+      const halfGap = ferryGap(index) * H / 2;
+      const top = center - halfGap, bottom = center + halfGap;
       if (x < -50 || x > W+50) continue;
       const scraped = i===0 && this.gateTouched;
-      block(c,x,top,33,top,12,slate); block(c,x,top,48,10,15,scraped?rust:violet);
-      block(c,x,H+10,33,H-bottom+10,14,slate); block(c,x,bottom+12,48,12,15,scraped?rust:mint);
+      block(c,x,top,33,top,12,slate); block(c,x,top,48,10,15,scraped?rust:index>=8?gold:violet);
+      block(c,x,H+10,33,H-bottom+10,14,slate); block(c,x,bottom+12,48,12,15,scraped?rust:index>=8?gold:mint);
       for(let y=top+17;y<bottom-10;y+=18)rect(c,'#dcdb9b',x-1,y,2,5);
       ring(c,x,center,16,'#ffe397',2); rect(c,'#ffe397',x-3,center-3,6,6);
     }
@@ -314,19 +313,23 @@ class Ferry extends Mission {
     // A separate inclinometer remains legible behind the player's hand.
     ring(c,70,H-49,29,'#8397ac'); line(c,'#8fabb9',1,43,H-49,97,H-49);
     line(c,Math.abs(this.tilt)>.38?'#ffc687':'#74e5c6',5,70-23*Math.cos(this.tilt),H-49-23*Math.sin(this.tilt),70+23*Math.cos(this.tilt),H-49+23*Math.sin(this.tilt));
-    progress(c,openings.length,this.gate,this.hearts);
+    progress(c,ferryOpenings.length,this.gate,this.hearts);
   }
 }
 
-type Stray = { x:number; y:number; vx:number; vy:number; saved:boolean; coat:Paint };
+type Stray = { x:number; y:number; vx:number; vy:number; saved:boolean; coat:Paint; fall:number; spawnX:number; spawnY:number };
 const penspot={x:.842,y:.44};
 const ponds=[{x:.47,y:.29,rx:.092,ry:.16},{x:.53,y:.706,rx:.091,ry:.14}];
+const ravine = { left:.43, right:.62, center:.50, halfWidth:.087 };
 const herdSpawns=[[.17,.32],[.26,.41],[.18,.58],[.29,.69],[.09,.45]];
 /** The wand attracts nearby strays. Separating neighbours and deflecting the
  * velocity at the pond edge keeps the flock steerable without pathfinding. */
-class Herd extends Mission {
+export class Herd extends Mission {
   readonly showsOwnAim = true;
-  private herd:Stray[]=herdSpawns.map(([x,y],i)=>({x,y,vx:0,vy:0,saved:false,coat:[frost,mint,gold,violet,frost][i]}));
+  private herd: Stray[] = herdSpawns.map(([x,y],i) =>
+    ({ x, y, spawnX:x, spawnY:y, vx:0, vy:0, saved:false, fall:0, coat:[frost,mint,gold,violet,frost][i] }));
+  falls = 0;
+  constructor(private readonly bridge = false) { super(); }
   private pointer={x:.25,y:.48};
   private pulse=0;
   private cooldown=0;
@@ -340,7 +343,14 @@ class Herd extends Mission {
     if(input.action&&this.cooldown===0){this.pulse=.85;this.cooldown=2.2;cue='grab';}
     this.active=0;
     for(const p of this.herd){
-      if(p.saved) continue;
+      if (p.saved) continue;
+      if (p.fall > 0) {
+        p.fall += dt;
+        if (p.fall >= .62) {
+          p.x = p.spawnX; p.y = p.spawnY; p.vx = p.vy = p.fall = 0;
+        }
+        continue;
+      }
       const dx=this.pointer.x-p.x,dy=this.pointer.y-p.y,dist=Math.hypot(dx,dy*.7);
       const reach=this.pulse>0?.345:.225;
       let ax=0,ay=0;
@@ -350,14 +360,21 @@ class Herd extends Mission {
         ax=dx*gain; ay=dy*gain;
       }
       for(const other of this.herd){
-        if(other===p||other.saved)continue;
+        if(other===p||other.saved||other.fall)continue;
         const sx=p.x-other.x,sy=p.y-other.y,r=Math.hypot(sx,sy*.7);
         if(r>0&&r<.048){ const push=(.048-r)*14/r; ax+=sx*push; ay+=sy*push; }
       }
       p.vx=clamp((p.vx+ax*dt)*Math.exp(-4*dt),-.29,.29);
       p.vy=clamp((p.vy+ay*dt)*Math.exp(-4*dt),-.39,.39);
       p.x=clamp(p.x+p.vx*dt,.045,.955); p.y=clamp(p.y+p.vy*dt,.14,.9);
-      for(const pond of ponds){
+      if (this.bridge && p.x > ravine.left && p.x < ravine.right &&
+        Math.abs(p.y - ravine.center) > ravine.halfWidth) {
+        p.fall = dt; this.falls++; this.score = Math.max(0, this.score - 25);
+        this.burst(p.x*W,p.y*H,'#ffb080');
+        cue = 'wrong';
+        continue;
+      }
+      if (!this.bridge) for(const pond of ponds){
         const rx=pond.rx+.022, ry=pond.ry+.028;
         const sx=(p.x-pond.x)/rx,sy=(p.y-pond.y)/ry,r=Math.hypot(sx,sy);
         if(r<1){
@@ -381,7 +398,22 @@ class Herd extends Mission {
       const x=(i*113+13)%W,y=64+(i*79)%(H-80);
       rect(c,i%3===0?'#587c68':'#456e63',x,y,7+i%7,3);
     }
-    for(const q of ponds){
+    if (this.bridge) {
+      const left = ravine.left * W, width = (ravine.right - ravine.left) * W;
+      const top = (ravine.center - ravine.halfWidth) * H, height = ravine.halfWidth * 2 * H;
+      rect(c,'#142d4b',left,0,width,H);
+      for (let i = 0; i < 17; i++) {
+        const y = (i * 43 + this.elapsed * 34) % H;
+        rect(c,'#26566c',left+12+(i*29)%(width-46),y,28,2);
+      }
+      for (let x = left; x < left + width; x += width / 8) {
+        rect(c,'#976653',x,top,width / 8 - 2,height);
+        rect(c,'#d7a375',x,top+2,width / 8 - 2,5);
+      }
+      for (const y of [top,top+height]) line(c,'#ffc787',3,left-8,y,left+width+8,y);
+      line(c,'#ffdb9870',2,left,ravine.center*H,left+width,ravine.center*H);
+    }
+    if (!this.bridge) for(const q of ponds){
       const x=q.x*W,y=q.y*H,rx=q.rx*W,ry=q.ry*H;
       c.fillStyle='#395446';c.beginPath();c.ellipse(x,y,rx+7,ry+5,0,0,Math.PI*2);c.fill();
       c.fillStyle='#183653';c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2);c.fill();
@@ -401,6 +433,11 @@ class Herd extends Mission {
     for(const p of ordered){
       if(p.saved)continue;
       const px=p.x*W,py=p.y*H;
+      if (p.fall) {
+        c.save(); c.globalAlpha = 1 - p.fall / .62;
+        pet(c,px,py + p.fall * p.fall * 208,37 * (1-p.fall),p.coat,0);
+        c.restore(); continue;
+      }
       if(showAim && Math.hypot(x-px,(y-py)*W/H*.7)<radius)line(c,'#91f1cc5c',2,x,y,px,py-9);
       c.fillStyle='#163e42';c.beginPath();c.ellipse(px+4,py+1,19,6,0,0,2*Math.PI);c.fill();
       pet(c,px,py,37,p.coat,this.elapsed*(Math.abs(p.vx)+Math.abs(p.vy)>.015?9:2)+p.x*8);
@@ -414,6 +451,6 @@ class Herd extends Mission {
     rect(c,'#31545e',W-110,24,82,5);rect(c,'#9ff3d8',W-110,24,82*(1-this.cooldown/2.2),5);
   }
 }
-export function createMission(id:'jungle'|'ferry'|'herd'):FestivalGame {
-  switch(id){case 'jungle':return new Jungle();case 'ferry':return new Ferry();case 'herd':return new Herd();}
+export function createMission(id:'jungle'|'ferry'|'herd', level=1):FestivalGame {
+  switch(id){case 'jungle':return new Jungle();case 'ferry':return new Ferry();case 'herd':return new Herd(level===2);}
 }

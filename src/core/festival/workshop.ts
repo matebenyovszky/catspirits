@@ -1,3 +1,4 @@
+import { catCoat, catOutline, catParts, drawVoxelCat } from '../art/VoxelCat';
 import { FESTIVAL_SCORES } from '../audio/festivalScores';
 import type { FestivalGame, FestivalInput } from './types';
 
@@ -126,11 +127,31 @@ export function bridgeSocket(column: number, row: number): Point {
   return sockets[column][row];
 }
 
+const bridgeRocks = [
+  [-1, 2, 1, 1, 2, 0],
+  [-1, 0, 2, 1, 0, 2],
+  [-1, 1, 1, 2, 1, 2],
+];
+const bridgeDocks = [2,0,1];
+const bridgeReachable = bridgeRocks.map((rocks, layout) => {
+  const end = BRIDGE_COLUMNS - 1;
+  const reachable = sockets.map(column => column.map(() => false));
+  reachable[end][bridgeDocks[layout]] = true;
+  for (let column = end - 1; column >= 0; column--) {
+    for (let row = 0; row < BRIDGE_ROWS; row++) {
+      reachable[column][row] = rocks[column] !== row
+        && reachable[column+1].some((canFinish,next) => canFinish && Math.abs(next-row) <= 1);
+    }
+  }
+  return reachable;
+});
+
 /** A convoy follows the player's confirmed bridge, one tile at a time. */
 export class Convoy extends WorkshopGame {
   readonly showsOwnAim = true;
   readonly trail: number[] = [1];
   convoy = 0;
+  steps = 0;
   crossing = 0;
   private hover = -1;
   private charge = 0;
@@ -138,15 +159,11 @@ export class Convoy extends WorkshopGame {
   private reserve = 1;
 
   private blocked(column: number, row: number) {
-    if (column === BRIDGE_COLUMNS - 1) return row !== this.dock();
-    // One hazard per column leaves at least one reachable neighbour.
-    // The penultimate tile always has a route to the dock.
-    if (column === BRIDGE_COLUMNS - 2) return Math.abs(this.dock() - row) > 1;
-    return (column + this.delivered) % 3 === 1 && row === (column * 2 + this.delivered) % BRIDGE_ROWS;
+    return column === BRIDGE_COLUMNS - 1 ? row !== this.dock() : bridgeRocks[this.delivered % 3][column] === row;
   }
-  private dock() { return [2,0,1][this.delivered % 3]; }
+  private dock() { return bridgeDocks[this.delivered % 3]; }
   private allowed(column: number, row: number) {
-    return Math.abs(this.trail[this.trail.length - 1] - row) <= 1 && !this.blocked(column,row);
+    return Math.abs(this.trail[this.trail.length - 1] - row) <= 1 && bridgeReachable[this.delivered % 3][column][row];
   }
   protected tick(dt: number, input: FestivalInput): Cue {
     let cue: Cue = null;
@@ -164,6 +181,7 @@ export class Convoy extends WorkshopGame {
           this.charge += dt;
           if (input.action || this.charge >= .34) {
             this.trail.push(nearest);
+            this.steps++;
             this.score += this.trail.length - 1 > this.convoy + 1 ? 18 : 12;
             this.charge = 0;
             this.hover = -1;
@@ -243,8 +261,7 @@ export class Convoy extends WorkshopGame {
     const s=this.crossing;
     const cx=a.x+(b.x-a.x)*s, cy=a.y+(b.y-a.y)*s;
     block(c,cx,cy-10,25,13,10,metal);
-    block(c,cx,cy-25,19,10,15,this.delivered%2?amber:lilac);
-    c.fillStyle='#d8fffe'; c.fillRect(cx+4,cy-12,5,5); c.fillRect(cx+12,cy-16,5,5);
+    drawVoxelCat(c,cx-3,cy-14,38,catCoat,this.time*10);
     if(this.hover>=0 && column<BRIDGE_COLUMNS) ring(c,bridgeSocket(column,this.hover),21,this.charge/.34,'#ffdf85');
     for(let i=0;i<3;i++) block(c,57+i*33,60,11,6,9,i<this.delivered?mint:metal);
     c.strokeStyle='#afc9d1';c.lineWidth=2;
@@ -255,13 +272,21 @@ export class Convoy extends WorkshopGame {
   }
 }
 
-type Motif = { color: number; dots: Point[] };
-const motifs: Motif[] = [
-  { color:0, dots:[[265,335],[265,218],[320,247],[375,196],[428,241],[488,206],[488,335],[380,363],[265,335]].map(([x,y])=>point(x,y)) },
-  { color:1, dots:[[293,278],[310,255],[354,256],[370,272],[398,272],[414,255],[464,254],[451,287],[417,293],[399,276],[369,278],[343,297],[306,294],[293,278]].map(([x,y])=>point(x,y)) },
-  { color:2, dots:[[326,311],[358,311],[376,327],[392,307],[412,319],[444,306]].map(([x,y])=>point(x,y)) }
+type Motif = { color: number; dots: Point[]; connected: boolean };
+const trace = (x: number, y: number) => point(400 + x * 540, 420 + y * 350);
+const earsAndFeet = catOutline.filter(([x], index, outline) =>
+  // Neighbouring top-edge corners less than six pixels apart are one guide point.
+  index === 0 || Math.abs(x - outline[index - 1][0]) > .012 || outline[index][1] !== outline[index - 1][1]);
+const faceParts = catParts.filter(part => part.color);
+const nose = faceParts[2];
+export const catMotifs: readonly Motif[] = [
+  { color:0, dots:earsAndFeet.map(([x,y])=>trace(x,y)), connected:true },
+  { color:1, dots:faceParts.slice(0,2).map(eye=>trace(eye.x,eye.y)), connected:false },
+  { color:2, dots:[[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]].map(([x,y])=>
+    trace(nose.x+x*nose.w/2,nose.y+y*nose.h/2)), connected:true },
 ];
-export const brushDocks = [point(206,460),point(400,460),point(594,460)];
+export const brushDocks = [point(206,502),point(400,502),point(594,502)];
+const easel = { left:44, right:756, top:24, bottom:448 };
 /** A measured stroke advances one ordered waypoint at a time. Painting the
  * outline with the matching nib and catching the beat on closure add points. */
 export class PulsePainter extends WorkshopGame {
@@ -295,12 +320,11 @@ export class PulsePainter extends WorkshopGame {
       if(dock!==this.brush && (input.action || this.paletteTime>=.15)) {this.brush=dock; return 'grab';}
       return null;
     }
-    const pattern=motifs[this.motif];
+    const pattern=catMotifs[this.motif];
     const previous=this.last;
     if (previous && this.brush >= 0) {
       const travel = dist(previous, this.cursor);
-      const onEasel = (p: Point) => p.x >= 221 && p.x <= 554 &&
-        p.y > 158 - (p.x-221)*.14 && p.y < 377 - (p.x-221)*.14;
+      const onEasel = (p: Point) => p.x >= easel.left && p.x <= easel.right && p.y >= easel.top && p.y <= easel.bottom;
       if (travel >= 2 && travel < 82 && onEasel(previous) && onEasel(this.cursor)) {
         this.paint[this.paintIndex] = { a: previous, b: this.cursor, color: this.brush };
         this.paintIndex = (this.paintIndex+1) % 220;
@@ -315,18 +339,18 @@ export class PulsePainter extends WorkshopGame {
       const t=clamp(((p.x-previous.x)*dx+(p.y-previous.y)*dy)/(dx*dx+dy*dy || 1),0,1);
       distance=Math.min(distance,dist(p,point(previous.x+t*dx,previous.y+t*dy)));
     }
-    if(distance>25) return null;
+    if (distance > (this.motif === 2 ? 11 : 25)) return null;
     if(this.brush!==pattern.color) {
       if(!input.action) return null;
       this.feedback=.4; this.feedbackAt={...this.cursor}; this.bonus=0; return 'wrong';
     }
-    if(this.stroke>0) this.marks.push({from:pattern.dots[this.stroke-1],to:p,color:this.brush});
+    this.marks.push({from:pattern.connected && this.stroke ? pattern.dots[this.stroke-1] : p,to:p,color:this.brush});
     this.stroke++; this.score+=8;
     if(this.stroke<pattern.dots.length) return 'grab';
     const beat=Math.abs(Math.sin(Math.PI*this.beatPhase));
     this.bonus=beat<.48?75:40;
     this.score+=this.bonus; this.feedback=.8;this.feedbackAt={...p};this.cooldown=.9;
-    if(this.motif===motifs.length-1) {this.won=true;return 'correct';}
+    if(this.motif===catMotifs.length-1) {this.won=true;return 'correct';}
     this.motif++; this.stroke=0; this.brush=-1; this.last=null;
     return 'correct';
   }
@@ -337,26 +361,31 @@ export class PulsePainter extends WorkshopGame {
       const h=(12+24*(.5+.5*Math.sin(i*1.8+this.time*8)))*(1+beat);
       c.fillStyle=i%3===0?'#723d75':'#49365c'; c.fillRect(i*36,418-h,19,h);
     }
-    block(c,405,420,280,58,20,metal);
-    for(const x of [205,530]) line(c,point(x+12,332),point(x,434),'#435375',14);
-    polygon(c,[point(174,164),point(560,107),point(614,347),point(200,403)],'#1d142e');
-    polygon(c,[point(181,153),point(562,98),point(604,337),point(206,390)],'#514463');
-    polygon(c,[point(190,157),point(554,105),point(594,332),point(213,382)],'#26253d');
+    c.fillStyle = '#584668'; c.fillRect(easel.left-7,easel.top-7,easel.right-easel.left+14,easel.bottom-easel.top+14);
+    c.fillStyle = '#1f263d'; c.fillRect(easel.left,easel.top,easel.right-easel.left,easel.bottom-easel.top);
+    c.save();
+    c.globalAlpha = .12; c.translate(400,420); c.scale(540,350);
+    drawVoxelCat(c,0,0,1);
+    c.restore();
     for (let i=0;i<this.paint.length;i++) {
       const stroke=this.paint[(this.paintIndex+i)%this.paint.length];
       const color=inkColors[stroke.color][0];
       if(stroke.color===2) circle(c,stroke.b,3,color+'b5');
       else line(c,stroke.a,stroke.b,color+'75',stroke.color===0?5:9);
     }
-    for(const mark of this.marks) line(c,mark.from,mark.to,inkColors[mark.color][1]+'8a',8);
-    const pattern=motifs[this.motif];
+    for(const mark of this.marks) {
+      const color = inkColors[mark.color][1]+'bd';
+      if (mark.from === mark.to) circle(c,mark.to,9,color);
+      else line(c,mark.from,mark.to,color,8);
+    }
+    const pattern=catMotifs[this.motif];
     const color=inkColors[pattern.color][0];
     c.save();
     c.setLineDash([5,8]);
-    for(let i=1;i<pattern.dots.length;i++) line(c,pattern.dots[i-1],pattern.dots[i],color+'65',2);
+    if (pattern.connected) for(let i=1;i<pattern.dots.length;i++) line(c,pattern.dots[i-1],pattern.dots[i],color+'65',2);
     c.restore();
     for(let i=0;i<this.stroke;i++) {
-      if(i) line(c,pattern.dots[i-1],pattern.dots[i],color,8);
+      if(i && pattern.connected) line(c,pattern.dots[i-1],pattern.dots[i],color,8);
       circle(c,pattern.dots[i],5,color);
     }
     if(!this.won) {
@@ -467,10 +496,7 @@ export class QuarryRover extends WorkshopGame {
       c.fillStyle=mint[0];c.fillRect(x-8,7,15,4);
     }
     block(c,0,-22,40,19,15,lilac);
-    block(c,0,-46,24,12,22,metal);
-    c.fillStyle=mint[0];c.fillRect(-10,-26,8,5);c.fillRect(5,-26,8,5);
-    line(c,point(12,-46),point(17,-68),'#d9bff8',3);
-    circle(c,point(18,-68),5,this.shake?'#ff765f':amber[0]);
+    drawVoxelCat(c,0,-26,47,catCoat,this.time*10);
     c.restore();
     // Direction pointer makes the distant gate readable on a small phone.
     if(this.gates<gateCenters.length){
