@@ -4,7 +4,6 @@ import type { TrackingStatus } from '../../core/tracking/CameraPoseTracker';
 import { TrackingOverlay } from '../../core/tracking/TrackingOverlay';
 import type { PoseFrame } from '../../core/tracking/types';
 import { onTrackingLinesChange, setTrackingLinesEnabled, trackingLinesEnabled } from '../../core/tracking/overlayPreference';
-import { HandSkeleton } from './HandSkeleton';
 import { HandGesture } from './HandGesture';
 import { HandPointer } from './HandPointer';
 import './hand.css';
@@ -19,7 +18,6 @@ export class HandNavigation {
   private readonly message = document.createElement('p');
   private readonly retry = document.createElement('button');
   private readonly cursor = document.createElement('div');
-  private readonly skeleton = new HandSkeleton(this.cursor);
   private readonly lines = document.createElement('button');
   private readonly gesture = new HandGesture();
   private readonly pointer = new HandPointer();
@@ -129,7 +127,6 @@ export class HandNavigation {
 
   private refreshLines(): void {
     const enabled = trackingLinesEnabled();
-    document.documentElement.classList.toggle('tracking-lines-off', !enabled);
     this.lines.setAttribute('aria-pressed', String(enabled));
     this.lines.setAttribute('aria-label', t('Követési vonalak'));
     this.lines.title = t(enabled ? 'Követési vonalak elrejtése' : 'Követési vonalak megjelenítése');
@@ -192,8 +189,6 @@ export class HandNavigation {
     this.cursor.hidden = game ? !menuOwnsInput : this.pointer.usesGameCursor;
     if (!this.cursor.hidden) {
       this.cursor.style.transform = `translate3d(${x}px,${y}px,0)`;
-      this.cursor.dataset.side = frame.handedness ?? '';
-      this.skeleton.draw(frame.landmarks, frame.landmarks[9], frame.imageAspectRatio ?? 4 / 3, frame.timestampMs);
     }
     this.held = sample.held;
     this.menuWasHit = hit;

@@ -24,6 +24,18 @@ export function pinchRatio(points: Points, world: Points | undefined, aspect: nu
   return Math.min(metric, Math.max(metric * .64, image));
 }
 
+export const PINCH_CLOSE_RATIO = .42;
+export const PINCH_RELEASE_RATIO = .61;
+export const PINCH_WIDE_OPEN_RATIO = .76;
+
+/** A rapid, substantial close can land entirely between two camera samples.
+ * Accept one near-contact sample after an open reading, or a slightly wider
+ * fast close when the other fingers do not look like a fist. */
+export function fastPinch(ratio: number, previous: number, elapsedMs: number, reach: number): boolean {
+  const closeEnough = ratio <= .24 || (ratio <= .51 && reach >= 1.2);
+  return closeEnough && elapsedMs > 0 && elapsedMs <= 110 && previous >= .62 && previous - ratio >= .22;
+}
+
 const fingerTips = [8, 12, 16, 20] as const;
 
 /** Mean wrist-to-fingertip reach, in palm lengths. A straight finger seen

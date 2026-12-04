@@ -100,7 +100,7 @@ The **speaker icon** remembers your choice across games. Cyber Jumper also has s
 
 ### Hand cursor across the site
 
-The hand cursor starts when you allow the camera. Move an open hand to steer the mirrored cursor. The camera preview shows both hands, with joints along each finger and a dot at each fingertip. The hand icon in the preview switches the skeletons on or off throughout the games. Pinch thumb and index finger to press, release to click, or keep pinching to drag. Hold the cursor at the screen edge for a moment to scroll a menu. A menu pinch goes to the menu while the active game handles its own playfield gestures. In hand cursor control mode, the cursor can also act on the playfield.
+The hand cursor starts when you allow the camera. Move an open hand to steer the mirrored cursor. The camera preview shows both hands, with joints along each finger and a dot at each fingertip. The hand icon in the preview switches its tracking lines on or off. Pinch thumb and index finger to press, release to click, or keep pinching to drag. Hold the cursor at the screen edge for a moment to scroll a menu. A menu pinch goes to the menu while the active game handles its own playfield gestures. In hand cursor control mode, the cursor can also act on the playfield.
 
 The full-screen icon at the top right expands the current play area with its controls and live preview. A pinch fills the browser viewport. A click or tap can use native full screen on supported browsers. Use the icon again or press Escape to return.
 

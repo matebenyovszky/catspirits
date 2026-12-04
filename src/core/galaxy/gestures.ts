@@ -2,7 +2,7 @@ import type { PoseLandmark } from '../tracking/types';
 import type { HandLandmarks as Hand } from '../tracking/types';
 import { associateHands, type HandMemory, type HandSide } from '../tracking/HandAssociation';
 
-import { fingerReach, pinchRatio } from '../tracking/HandGeometry';
+import { fastPinch, fingerReach, pinchRatio, PINCH_CLOSE_RATIO, PINCH_RELEASE_RATIO, PINCH_WIDE_OPEN_RATIO } from '../tracking/HandGeometry';
 
 export type { HandSide } from '../tracking/HandAssociation';
 
@@ -43,6 +43,7 @@ class SpatialGesture {
   private dragging = false;
   private releaseUntil = 0;
   private freeAim?: Point;
+  private previousRatio = Infinity;
 
   update(hand: Hand, time: number, aspect: number, screen: Screen): HandPosition | undefined {
     const points = hand.points;
@@ -51,10 +52,12 @@ class SpatialGesture {
     if (!Number.isFinite(ratio)) return;
     const reach = fingerReach(points, hand.worldPoints, aspect);
     const fist = reach < 1.2 && ratio > .40;
+    const quickClose = this.candidate !== 'fist' && fastPinch(ratio, this.previousRatio, time - this.lastTime, reach);
+    this.previousRatio = ratio;
     // Keep the acquired grip until it releases. A thumb crossing the index
     // during a wrist turn cannot turn an established fist into a click.
     const candidate = this.grip === 'fist' ? (reach < 1.45 ? 'fist' : null)
-      : ratio < (this.grip === 'pinch' ? .61 : .36) ? 'pinch'
+      : (this.grip === 'pinch' ? ratio < PINCH_RELEASE_RATIO : quickClose || ratio < PINCH_CLOSE_RATIO) ? 'pinch'
       : !this.grip && fist ? 'fist' : null;
     const usePalm = this.grip === 'fist' || candidate === 'fist';
     const contact = usePalm ? { x: 1 - points[9].x, y: points[9].y }
@@ -86,7 +89,9 @@ class SpatialGesture {
     }
     const previousGrip = this.grip;
     let edge: Cursor['edge'];
-    if (this.armed && this.grip !== candidate && time - this.candidateSince >= (candidate ? 35 : 85)) {
+    const clearPinchEdge = candidate === 'pinch' ? quickClose : this.grip === 'pinch' && ratio >= PINCH_WIDE_OPEN_RATIO;
+    const confirmMs = candidate === 'pinch' ? 20 : this.grip === 'pinch' ? 28 : candidate ? 35 : 85;
+    if (this.armed && this.grip !== candidate && (clearPinchEdge || time - this.candidateSince >= confirmMs)) {
       this.grip = candidate;
       edge = candidate ? 'down' : 'up';
       if (candidate) this.holdMeasure = candidate === 'fist' ? reach : ratio;

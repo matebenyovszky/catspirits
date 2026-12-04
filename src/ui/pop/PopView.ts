@@ -1,15 +1,12 @@
 import { signedNumber } from '../../core/pop/PopMath';
 import type { PopSimulation } from '../../core/pop/PopSimulation';
-import { HAND_MAX_AGE_MS, HAND_RADIUS, validHands, type HandFrame } from '../../core/pop/HandInput';
-import { skeletonPaths } from '../../core/tracking/skeletonPaths';
-import { trackingLinesEnabled } from '../../core/tracking/overlayPreference';
+import { HAND_RADIUS, validHands, type HandFrame } from '../../core/pop/HandInput';
 import { clipBlade, swordToScreen, validSword, type SwordFrame } from '../../core/tracking/sword/types';
 
 /** Small 2D canvas with bounded effects and pre-rasterised score labels. */
 export class PopView {
   private c: CanvasRenderingContext2D;
   private width = 1; private height = 1; private dpr = 1;
-  private outlines = new Map<'left' | 'right', { time: number; bones: Path2D; tips: Path2D }>();
   private labels = new Map<number, HTMLCanvasElement>();
   private numbers = new Map<string, HTMLCanvasElement>();
   private reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -20,7 +17,7 @@ export class PopView {
     const rect = this.canvas.getBoundingClientRect(); this.width = Math.max(1, rect.width); this.height = Math.max(1, rect.height);
     this.dpr = Math.min(devicePixelRatio || 1, 1.5, 1440/this.width, 1080/this.height);
     this.canvas.width = Math.round(this.width*this.dpr); this.canvas.height = Math.round(this.height*this.dpr);
-    this.c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); this.labels.clear(); this.numbers.clear(); this.outlines.clear();
+    this.c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); this.labels.clear(); this.numbers.clear();
     for (const points of [10, 20, 30, 40, 60, 90, 120]) {
       const label = document.createElement('canvas'); label.width = Math.ceil(100*this.dpr); label.height = Math.ceil(42*this.dpr);
       const c = label.getContext('2d')!; c.scale(this.dpr, this.dpr); c.font = '800 22px system-ui'; c.fillStyle = '#fff4c9'; c.textAlign = 'center'; c.fillText(`+${points}`, 50, 29);
@@ -80,19 +77,6 @@ export class PopView {
     }
     if (hands && validHands(hands, now)) for (const hand of hands.hands) {
       const x = (1-hand.x)*w, y = hand.y*h, r = HAND_RADIUS*h;
-      const skeletons = hands.skeletons, fingers = skeletons?.[hand.id];
-      if (trackingLinesEnabled() && skeletons && fingers && now - skeletons.time <= HAND_MAX_AGE_MS) {
-        let outline = this.outlines.get(hand.id);
-        if (outline?.time !== skeletons.time) {
-          const paths = skeletonPaths(fingers, p => ({ x: (1 - p.x) * w, y: p.y * h }));
-          outline = { time: skeletons.time, bones: new Path2D(paths.lines), tips: new Path2D(paths.tips) };
-          this.outlines.set(hand.id, outline);
-        }
-        c.lineCap = 'round';
-        c.strokeStyle = game.isMath ? '#b9eeff' : hand.id === 'left' ? '#88ffee' : '#ffb1df';
-        c.lineWidth = 2; c.stroke(outline.bones);
-        c.strokeStyle = '#fff199'; c.lineWidth = 4.5; c.stroke(outline.tips);
-      }
       c.fillStyle = game.isMath ? '#b9eeff45' : hand.id === 'left' ? '#88ffee45' : '#ffb1df45'; c.strokeStyle = game.isMath ? '#b9eeff' : hand.id === 'left' ? '#88ffee' : '#ffb1df'; c.lineWidth = 3;
       c.beginPath(); c.arc(x, y, r, 0, Math.PI*2); c.fill(); c.stroke(); c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, 3, 0, Math.PI*2); c.fill();
       if (game.level === 2 && hand.id === 'right') { c.beginPath(); c.arc(x+7, y, 2, 0, Math.PI*2); c.fill(); }

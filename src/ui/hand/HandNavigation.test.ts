@@ -144,7 +144,7 @@ it('hands off the cursor to native play and reserves a pinch over menu controls 
     expect(gameClick).not.toHaveBeenCalled();
     expect(native).toHaveBeenLastCalledWith(expect.objectContaining({ timestampMs: time }));
     hit = menu;
-    for (const closed of [false, false, false, false, true, true, false, false]) send(closed);
+    for (const closed of [false, false, false, false, true, false]) send(closed);
     expect(cursor().hidden).toBe(false);
     expect(menuClick).toHaveBeenCalledOnce();
     expect(native).toHaveBeenLastCalledWith(null);
@@ -198,19 +198,29 @@ it('sends hover and pinch to a pointer-driven playfield while using its own visi
   expect(cursor().hidden).toBe(false);
 });
 
-it('draws the measured fingers behind the existing cursor and shares the saved switch with fullscreen', async () => {
+it('keeps measured finger lines in the camera preview and shares its switch with fullscreen', async () => {
   nav = new HandNavigation(root);
   await settle();
   const toggle = document.querySelector<HTMLButtonElement>('.hand-lines')!;
-  const send = () => simulation.workers[0].onFrame(handFixture(performance.now()));
-  send();
-  expect(cursor().querySelector('.hand-skeleton .tips')!.getAttribute('d')!.match(/M/g)).toHaveLength(5);
+  const video = document.querySelector('video')!;
+  video.getClientRects = () => [{}] as unknown as DOMRectList;
+  Object.defineProperties(video, {
+    clientWidth: { value: 160 }, clientHeight: { value: 120 },
+  });
+  const observation = handFixture(performance.now());
+  simulation.workers[0].onFrame({
+    ...observation, handTimestampMs: observation.timestampMs,
+    hands: [{ side: 'Right', score: .99, points: observation.landmarks }],
+  });
+  expect(cursor().querySelector('svg')).toBeNull();
+  const tips = document.querySelector('.hand-navigation .tracking-overlay [data-tracking-part="tips"]');
+  expect(tips?.getAttribute('d')?.match(/M/g)).toHaveLength(5);
   expect(document.querySelectorAll('.hand-cursor')).toHaveLength(1);
   expect(toggle.getAttribute('aria-label')).toBe('Tracking lines');
   try {
     toggle.click();
     expect(toggle.getAttribute('aria-pressed')).toBe('false');
-    expect(document.documentElement.classList.contains('tracking-lines-off')).toBe(true);
+    expect(tips?.getAttribute('d')).toBe('');
     expect(localStorage.getItem('catspirits-tracking-lines')).toBe('off');
     nav.setFullscreenFrame(root);
     expect(root.querySelector('.hand-lines')).toBe(toggle);

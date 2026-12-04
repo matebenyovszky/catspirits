@@ -77,7 +77,7 @@ A **hangszóróikon** minden játékban megjegyzi a választást. A Cyber Jumper
 
 ### Kézkurzor a teljes felületen
 
-A kézkurzor a kameraengedély megadása után automatikusan elindul. Nyitott kézzel mozgasd a kurzort. A kamera-előnézet mindkét kézen mutatja az ujjízületeket és az öt ujjhegyet. Az előnézet kéz ikonjával a játékokban is ki-be kapcsolhatod a vázat. Csippents a hüvelyk- és mutatóujjaddal, majd kattintáshoz engedd el őket. Tartott csippentéssel húzhatsz, a képernyőszélen várva pedig görgethetsz a menükben. A menüre célzott csippentést a menü kapja, a pályán pedig az adott játék kezeli a saját gesztusait.
+A kézkurzor a kameraengedély megadása után automatikusan elindul. Nyitott kézzel mozgasd a kurzort. A kamera-előnézet mindkét kézen mutatja az ujjízületeket és az öt ujjhegyet. A kéz ikon az előnézet követési vonalait kapcsolja. Csippents a hüvelyk- és mutatóujjaddal, majd kattintáshoz engedd el őket. Tartott csippentéssel húzhatsz, a képernyőszélen várva pedig görgethetsz a menükben. A menüre célzott csippentést a menü kapja, a pályán pedig az adott játék kezeli a saját gesztusait.
 
 A jobb felső teljesképernyő-ikon az aktuális játékteret nagyítja ki a vezérlőkkel és az élő kameraelőnézettel együtt. Csippentésre a játék kitölti a böngészőablakot. Kattintással vagy koppintással a támogatott böngészőkben a teljes kijelzőt is használhatod. Visszalépéshez használd újra az ikont vagy nyomd meg az Esc billentyűt.
 

@@ -29,18 +29,7 @@
 .hand-lines[aria-pressed="false"] { color: #b9c1cb; }
 .hand-lines svg { width: 21px; height: 21px; }
 .hand-lines:focus-visible { outline: 2px solid white; outline-offset: 2px; }
-.tracking-overlay, .hand-skeleton { filter: drop-shadow(0 1px 1px #07101e); }
-.hand-skeleton {
-  position: absolute; left: 50%; top: 50%; width: 128px; height: 128px; transform: translate(-50%, -50%);
-  pointer-events: none; fill: none; stroke-linecap: round; stroke-linejoin: round;
-  stroke: var(--hand, #85ffe8); stroke-width: 1.65; opacity: .83;
-}
-.tracking-overlay.primary-right [data-tracking-part="hand"] { stroke: #e5adff; }
-.tracking-overlay.primary-right [data-tracking-part="second-hand"] { stroke: #75ffda; }
-.hand-skeleton .joints { stroke-width: 2.8; }
-.hand-skeleton .tips { stroke: #fff199; stroke-width: 4.5; }
-.tracking-lines-off .hand-skeleton { display: none; }
-.hand-cursor[data-side="right"] { --hand: #e2b3ff; }
+.tracking-overlay { filter: drop-shadow(0 1px 1px #07101e); }
 .hand-cursor {
   position: fixed; left: -13px; top: -13px; width: 26px; height: 26px; box-sizing: border-box;
   z-index: 1500; pointer-events: none; will-change: transform;

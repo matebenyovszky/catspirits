@@ -1,5 +1,5 @@
 import type { PoseFrame } from '../../core/tracking/types';
-import { fingerReach, landmarkDistance, pinchRatio } from '../../core/tracking/HandGeometry';
+import { fastPinch, fingerReach, landmarkDistance, pinchRatio, PINCH_CLOSE_RATIO, PINCH_RELEASE_RATIO, PINCH_WIDE_OPEN_RATIO } from '../../core/tracking/HandGeometry';
 export type HandPoint = { x: number; y: number; held: boolean; edge: 'down' | 'up' | null };
 type PointerSpace = { width: number; height: number; allowDrag: boolean };
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
@@ -29,7 +29,8 @@ export class HandGesture {
     const points = frame.landmarks, time = frame.timestampMs;
     if (points.length !== 21 || now - time > 400 || time > now + 50 || time <= this.last || points.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.y))) { this.reset(); return null; }
     if (time - this.last > 400 || (this.side && frame.handedness && this.side !== frame.handedness)) this.reset();
-    const dt = Math.min(100, time - this.last); this.last = time; this.side = frame.handedness;
+    const elapsed = time - this.last;
+    const dt = Math.min(100, elapsed); this.last = time; this.side = frame.handedness;
     const aspect = frame.imageAspectRatio ?? 4 / 3;
     const palm = landmarkDistance(points[5], points[17], aspect);
     const pinch = pinchRatio(points, frame.worldLandmarks, aspect);
@@ -46,13 +47,14 @@ export class HandGesture {
     // The thumb can cross the index while turning a fist. Wait for a real open
     // hand before another click; the player can keep moving the pointer.
     const ratio = this.fist ? 1 : pinch;
+    const quickClose = !this.fist && fastPinch(ratio, this.previousRatio, elapsed, reach);
     if (this.fist) { this.armed = false; this.openSince = -Infinity; }
     const target = { x: clamp((1-points[9].x-.16)/.68), y: clamp((points[9].y-.12)/.72) };
     const alpha = 1-Math.exp(-dt/45);
     // Capture the last OPEN-hand cursor position, before closing fingers can
     // perturb the measured palm. Buttons stay anchored through release;
     // dragging is reserved for a sustained, deliberate move on canvas/ranges.
-    if (this.armed && !this.pinchAnchor && ratio < .65 && (this.previousRatio >= .65 || ratio < .36)) {
+    if (this.armed && !this.pinchAnchor && ratio < .65 && (this.previousRatio >= .65 || ratio < PINCH_CLOSE_RATIO)) {
       this.pinchAnchor = { ...(this.position ?? target) }; this.lockAt = time; this.dragging = false; this.dragSince = -Infinity;
     }
     this.previousRatio = ratio;
@@ -61,9 +63,16 @@ export class HandGesture {
       if (!this.fist && ratio > .58) { if (this.openSince === -Infinity) this.openSince = time; if (time-this.openSince >= 160) this.armed = true; }
       else this.openSince = -Infinity;
     } else {
-      const closed = this.held ? ratio < .58 : ratio < .36;
-      if (closed !== this.candidate) { this.candidate = closed; this.candidateSince = time; }
-      if (closed !== this.held && time-this.candidateSince >= (closed ? 35 : 60)) { this.held = closed; edge = closed ? 'down' : 'up'; }
+      const closed = this.held ? ratio < PINCH_RELEASE_RATIO : quickClose || ratio < PINCH_CLOSE_RATIO;
+      if (closed !== this.candidate) {
+        this.candidate = closed;
+        this.candidateSince = time;
+      }
+      const clearEdge = closed ? quickClose : ratio >= PINCH_WIDE_OPEN_RATIO;
+      if (closed !== this.held && (clearEdge || time - this.candidateSince >= (closed ? 20 : 28))) {
+        this.held = closed;
+        edge = closed ? 'down' : 'up';
+      }
     }
     if (edge === 'down') {
       if (this.releaseUntil > 0) { this.pinchAnchor = { ...this.position! }; this.releaseUntil = 0; this.dragging = false; this.dragSince = -Infinity; }
@@ -75,7 +84,7 @@ export class HandGesture {
       this.pinchAnchor = this.dragBase = undefined; this.dragging = false; this.releaseUntil = 0;
     }
     if (this.pinchAnchor) {
-      if (this.held && space.allowDrag && ratio < .58 && this.dragBase && time-this.pressedAt >= 200) {
+      if (this.held && space.allowDrag && ratio < PINCH_RELEASE_RATIO && this.dragBase && time-this.pressedAt >= 200) {
         const dx=(target.x-this.dragBase.x)*space.width, dy=(target.y-this.dragBase.y)*space.height;
         if (!this.dragging) {
           if (Math.hypot(dx,dy) >= 24) {

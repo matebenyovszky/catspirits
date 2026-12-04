@@ -16,6 +16,8 @@ export class CameraSwordTracker {
   private lastKey = -1;
   private decodedSerial = 0;
   private callbackFrames = false;
+  private decodedMediaTimeMs?: number;
+  private lastCapturedMediaTimeMs?: number;
   private sentAt = 0;
   private sentMediaTimeMs: number | undefined;
   private startedAt = 0;
@@ -60,7 +62,12 @@ export class CameraSwordTracker {
       this.capture();
       const decoded = (_now: number, metadata: VideoFrameCallbackMetadata) => {
         if (generation !== this.generation || !this.worker) return;
-        this.lastCallbackAt = performance.now(); this.callbackFrames = true; ++this.decodedSerial; this.capture(metadata.mediaTime * 1000);
+        if (!this.callbackFrames) this.lastKey = -1;
+        this.lastCallbackAt = performance.now();
+        this.callbackFrames = true;
+        this.decodedSerial++;
+        this.decodedMediaTimeMs = Number.isFinite(metadata.mediaTime) ? metadata.mediaTime * 1000 : undefined;
+        this.capture();
         this.videoCallback = this.video.requestVideoFrameCallback(decoded);
       };
       if (this.video.requestVideoFrameCallback) this.videoCallback = this.video.requestVideoFrameCallback(decoded);
@@ -83,16 +90,21 @@ export class CameraSwordTracker {
     cancelAnimationFrame(this.raf);
     if (this.videoCallback !== undefined) this.video.cancelVideoFrameCallback(this.videoCallback);
     this.videoCallback = undefined; this.busy = false; this.lastKey = -1; this.frames = 0; this.decodedSerial = 0; this.callbackFrames = false;
+    this.decodedMediaTimeMs = this.lastCapturedMediaTimeMs = this.sentMediaTimeMs = undefined;
     this.stats.fps = 0; this.stats.message = 'Kard kikapcsolva'; this.onFrame(null);
   }
 
   private fail(message: string): void { this.stop(); this.stats.message = message; }
 
-  private capture(mediaTimeMs?: number): void {
+  private capture(): void {
     const worker = this.worker, now = performance.now(), key = this.callbackFrames ? this.decodedSerial : videoFrameKey(this.video);
     if (!worker || this.busy || this.video.readyState < 2 || !this.video.videoWidth || key === this.lastKey) return;
     this.lastKey = key; this.busy = true; this.sentAt = now;
-    this.sentMediaTimeMs = mediaTimeMs;
+    // A distinct decoded callback confirms a new image. Safari can still
+    // repeat mediaTime for those images; let consumers use capture time then.
+    const mediaTimeMs = this.callbackFrames ? this.decodedMediaTimeMs : undefined;
+    this.sentMediaTimeMs = mediaTimeMs === this.lastCapturedMediaTimeMs ? undefined : mediaTimeMs;
+    this.lastCapturedMediaTimeMs = mediaTimeMs;
     const generation = this.generation;
     if (this.directFrames && this.video.videoWidth * this.video.videoHeight <= 640 * 480) {
       let frame: VideoFrame | undefined;

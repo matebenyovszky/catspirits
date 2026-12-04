@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CameraSwordTracker } from './CameraSwordTracker';
+import { FestivalControls } from '../../festival/controls';
 import type { SwordFrame } from './types';
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
 class WorkerMock {
@@ -26,18 +27,25 @@ describe('CameraSwordTracker lifecycle', () => {
   });
   afterEach(() => { tracker.stop(); vi.useRealTimers(); vi.unstubAllGlobals(); });
   function tick() { const [key, cb] = callbacks.entries().next().value!; callbacks.delete(key); cb(performance.now()); }
-  it('accepts fresh Safari callbacks with a frozen mediaTime and live playback counters', async () => {
+  it('feeds Arcade with fresh decoded frames even when Safari freezes mediaTime', async () => {
     let decodedFrame!: VideoFrameRequestCallback;
     video.srcObject = {} as MediaStream;
     video.requestVideoFrameCallback = vi.fn(cb => { decodedFrame = cb; return 123; });
     video.cancelVideoFrameCallback = vi.fn();
+    const arcade = new FestivalControls();
+    emit.mockImplementation(frame => arcade.sword(frame, performance.now(), false));
     tracker.start(); await flush(); workers[0].receive(0);
-    await vi.advanceTimersByTimeAsync(33);
-    decodedFrame(33, { mediaTime: 0 } as VideoFrameCallbackMetadata); await flush();
-    expect(workers[0].postMessage).toHaveBeenCalledTimes(2);
-    workers[0].receive(33); await flush(); expect(workers[0].postMessage).toHaveBeenCalledTimes(2);
-    await vi.advanceTimersByTimeAsync(33); decodedFrame(66, { mediaTime: 0 } as VideoFrameCallbackMetadata); await flush();
-    expect(workers[0].postMessage).toHaveBeenCalledTimes(3);
+    // The clock may freeze at a nonzero value as well as zero.
+    const metadata = { mediaTime: .5 } as VideoFrameCallbackMetadata;
+    for (let i = 1; i <= 12; i++) {
+      await vi.advanceTimersByTimeAsync(33);
+      decodedFrame(i * 33, metadata); await flush();
+      workers[0].receive(i * 33); await flush();
+      expect(arcade.read(performance.now(), true)?.x).toBeCloseTo(.4);
+      expect(workers[0].postMessage).toHaveBeenCalledTimes(i + 1);
+    }
+    await vi.advanceTimersByTimeAsync(121);
+    expect(arcade.read(performance.now(), true)).toBeNull();
   });
   it('keeps one image in flight, drains the latest and does not count duplicate frames', async () => {
     tracker.start(); await flush(); const worker = workers[0]; expect(worker.postMessage).toHaveBeenCalledOnce();

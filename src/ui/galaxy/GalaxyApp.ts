@@ -9,7 +9,6 @@ import { RobotCamera } from '../../core/robot/RobotCamera';
 import type { PoseFrame } from '../../core/tracking/types';
 import { localizedHtml, t } from '../../i18n';
 import { bindSoundToggle } from '../audio/soundToggle';
-import { HandSkeleton } from '../hand/HandSkeleton';
 import { gameHeader } from '../shell/GameHeader';
 import { gameElements } from '../shell/gameElements';
 import './galaxy.css';
@@ -107,7 +106,6 @@ export class GalaxyApp {
   private readonly rotation = new Euler(0, 0, 0, 'YXZ');
   private readonly pointers = new Map<number, Point>();
   private readonly handMarkers: Record<HandSide, HTMLElement>;
-  private readonly skeletons: Record<HandSide, HandSkeleton>;
   private readonly airpods: AirPodsLink;
   private aimed = new Set<HTMLButtonElement>();
   private head?: HeadMotion;
@@ -127,7 +125,6 @@ export class GalaxyApp {
     this.el = gameElements(root);
     this.stage = this.el('[data-galaxy-stage]');
     this.handMarkers = { Left: this.el('[data-galaxy-hand="Left"]'), Right: this.el('[data-galaxy-hand="Right"]') };
-    this.skeletons = { Left: new HandSkeleton(this.handMarkers.Left), Right: new HandSkeleton(this.handMarkers.Right) };
     try {
       this.view = new GalaxyView(this.stage, this.el('.galaxy-world'), this.el('.galaxy-targets'), this.game, id => this.activate(id));
     } catch (error) {
@@ -360,7 +357,6 @@ export class GalaxyApp {
         if (target) aimed.add(target);
       }
       cursor.style.transform = `translate(${(aim.x * screen.width).toFixed(1)}px,${(aim.y * screen.height).toFixed(1)}px) translate(-50%,-50%)`;
-      this.skeletons[side].draw(hand.points, { x: 1 - hand.contact.x, y: hand.contact.y }, aspect, time);
       cursor.classList.toggle('pinched', hand.cursor.held);
       cursor.classList.toggle('together', !!together);
     }

@@ -35,12 +35,9 @@ it('preserves a single pinch click and requires both hands to be armed before tw
   const pair = (shape: 'open' | 'pinch') => frame(hand(shape, 'Left'), hand(shape));
   for (let i = 0; i < 5; i++) expect(pair('pinch').grab).toBeUndefined();
   for (let i = 0; i < 5; i++) pair('open');
-  frame(hand('pinch', 'Left'), hand('open'));
   const pressed = frame(hand('pinch', 'Left'), hand('open')).hands.find(h => h.side === 'Left');
   expect(pressed).toMatchObject({ grip: 'pinch', cursor: { edge: 'down' } });
-  pair('open'); pair('open');
   expect(pair('open').hands.find(h => h.side === 'Left')).toMatchObject({ grip: 'pinch', cursor: { edge: 'up' } });
-  pair('pinch');
   expect(pair('pinch').grab).toMatchObject({ dx: 0, dy: 0, zoom: 1 });
   expect(frame().cancel).toBe(true);
   expect(pair('pinch').cancel).toBe(true);
