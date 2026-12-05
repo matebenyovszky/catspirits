@@ -273,9 +273,11 @@ export class Convoy extends WorkshopGame {
 }
 
 type Motif = { color: number; dots: Point[]; connected: boolean };
-const trace = (x: number, y: number) => point(400 + x * 540, 420 + y * 350);
+const easel = { left:150, right:650, top:98, bottom:406 };
+const stencil = { x:390, y:380, width:350, height:242 };
+const trace = (x: number, y: number) => point(stencil.x + x * stencil.width, stencil.y + y * stencil.height);
 const earsAndFeet = catOutline.filter(([x], index, outline) =>
-  // Neighbouring top-edge corners less than six pixels apart are one guide point.
+  // Merge the tiny steps between the ears and the head on the tracing guide.
   index === 0 || Math.abs(x - outline[index - 1][0]) > .012 || outline[index][1] !== outline[index - 1][1]);
 const faceParts = catParts.filter(part => part.color);
 const nose = faceParts[2];
@@ -285,8 +287,7 @@ export const catMotifs: readonly Motif[] = [
   { color:2, dots:[[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]].map(([x,y])=>
     trace(nose.x+x*nose.w/2,nose.y+y*nose.h/2)), connected:true },
 ];
-export const brushDocks = [point(206,502),point(400,502),point(594,502)];
-const easel = { left:44, right:756, top:24, bottom:448 };
+export const brushDocks = [point(240,460),point(400,460),point(560,460)];
 /** A measured stroke advances one ordered waypoint at a time. Painting the
  * outline with the matching nib and catching the beat on closure add points. */
 export class PulsePainter extends WorkshopGame {
@@ -364,7 +365,9 @@ export class PulsePainter extends WorkshopGame {
     c.fillStyle = '#584668'; c.fillRect(easel.left-7,easel.top-7,easel.right-easel.left+14,easel.bottom-easel.top+14);
     c.fillStyle = '#1f263d'; c.fillRect(easel.left,easel.top,easel.right-easel.left,easel.bottom-easel.top);
     c.save();
-    c.globalAlpha = .12; c.translate(400,420); c.scale(540,350);
+    c.globalAlpha = .12;
+    c.translate(stencil.x,stencil.y);
+    c.scale(stencil.width,stencil.height);
     drawVoxelCat(c,0,0,1);
     c.restore();
     for (let i=0;i<this.paint.length;i++) {

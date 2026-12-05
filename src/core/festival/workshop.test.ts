@@ -62,10 +62,15 @@ it('scores closure against the supplied audio beat phase',()=>{
   expect(finishFirst(0) - finishFirst(.5)).toBe(35);
 });
 
-it('paints the complete three-colour mural by continuously moving an actual tip through the displayed shape',()=>{
+it('paints the complete three-colour mural with a camera tip kept away from the frame edges',()=>{
   const game=new PulsePainter();
   let x=400, y=275, frames=0;
   const sweepTo=(nextX:number,nextY:number) => {
+    // Keep room for the rest of the wand so the camera can still see its rings.
+    expect(nextX / 800).toBeGreaterThanOrEqual(.25);
+    expect(nextX / 800).toBeLessThanOrEqual(.75);
+    expect(nextY / 560).toBeGreaterThanOrEqual(.20);
+    expect(nextY / 560).toBeLessThanOrEqual(.83);
     // Simulate a 24 Hz camera moving the tip at about 230 world pixels/s.
     const fromX=x, fromY=y;
     const steps=Math.max(1,Math.ceil(Math.hypot(nextX-x,nextY-y)/9.5));
