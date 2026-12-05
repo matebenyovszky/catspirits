@@ -4,7 +4,8 @@ import type { TrackingStatus } from '../../core/tracking/CameraPoseTracker';
 import { TrackingOverlay } from '../../core/tracking/TrackingOverlay';
 import type { PoseFrame } from '../../core/tracking/types';
 import { onTrackingLinesChange, setTrackingLinesEnabled, trackingLinesEnabled } from '../../core/tracking/overlayPreference';
-import { HandGesture, HAND_POINT_MAX_AGE_MS } from './HandGesture';
+import { HAND_POINT_MAX_AGE_MS } from './HandGesture';
+import { HandCursorGestures } from './HandCursorGestures';
 import { HandPointer } from './HandPointer';
 import './hand.css';
 
@@ -26,7 +27,7 @@ export class HandNavigation {
   private readonly retry = document.createElement('button');
   private readonly cursor = document.createElement('div');
   private readonly lines = document.createElement('button');
-  private readonly gesture = new HandGesture();
+  private readonly gesture = new HandCursorGestures();
   private readonly pointer = new HandPointer();
   private readonly abort = new AbortController();
   private readonly overlay: TrackingOverlay;
@@ -194,10 +195,16 @@ export class HandNavigation {
       : bounds?.top ?? 0;
     const width = bounds?.width ?? innerWidth;
     const height = bounds ? bounds.bottom - top : innerHeight;
-    const sample = this.gesture.update(frame, performance.now(), {
+    const selected = this.gesture.update(frame, performance.now(), {
       width, height, allowDrag: !field && this.pointer.canDrag,
     });
-    if (!sample) { this.cancel(); return !!field; }
+    if (!selected) { this.cancel(); return !!field; }
+    const { point: sample, switched } = selected;
+    if (switched) {
+      this.pointer.leave();
+      this.held = this.menuWasHit = false;
+      this.edgeDirection = 0;
+    }
     const game = cameraFeed.gameOwnsInput;
     this.point = {
       x: bounds ? bounds.left + sample.x * width : sample.x * (innerWidth - 1),
@@ -209,7 +216,7 @@ export class HandNavigation {
     const hit = this.pointer.move(x, y, !game, field?.pause);
     this.cursor.classList.toggle('target', hit);
     if (this.held && !sample.held && sample.edge !== 'up') this.pointer.cancel();
-    if (sample.edge === 'down' && (!game || (hit && (field || this.menuWasHit)))) this.pointer.down();
+    if (sample.edge === 'down' && (!game || (hit && (field || switched || this.menuWasHit)))) this.pointer.down();
     if (sample.edge === 'up') this.pointer.up();
     // A click may synchronously start a camera game and transfer input.
     if (game !== cameraFeed.gameOwnsInput || field !== this.playfield) return true;
@@ -228,7 +235,7 @@ export class HandNavigation {
     if (field && bounds) {
       field.receive({
         x: sample.x, y: Math.max(0, Math.min(1, (y - bounds.top) / bounds.height)),
-        action: !menuOwnsInput && sample.edge === 'down', overControl: menuOwnsInput, frame,
+        action: !menuOwnsInput && sample.edge === 'down', overControl: menuOwnsInput, frame: selected.frame,
       });
       return true;
     }

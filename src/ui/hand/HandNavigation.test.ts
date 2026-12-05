@@ -5,7 +5,7 @@ import { cameraFeed } from '../../core/tracking/CameraFeed';
 import { RobotCamera } from '../../core/robot/RobotCamera';
 import { handFixture } from '../../core/robot/handFixture';
 import type { TrackingStatus } from '../../core/tracking/CameraPoseTracker';
-import type { PoseFrame } from '../../core/tracking/types';
+import type { HandLandmarks, PoseFrame } from '../../core/tracking/types';
 import { setLanguage } from '../../i18n';
 
 const simulation = vi.hoisted(() => ({
@@ -46,6 +46,23 @@ beforeEach(() => {
 afterEach(() => { nav?.dispose(); cameraFeed.stop(); vi.unstubAllGlobals(); vi.restoreAllMocks(); setLanguage('hu'); });
 const dialog = () => document.querySelector<HTMLElement>('.camera-required')!;
 const cursor = () => document.querySelector<HTMLElement>('.hand-cursor')!;
+
+function observation(side: 'Left' | 'Right', time: number, closed: boolean): HandLandmarks {
+  const x = side === 'Left' ? .72 : .28;
+  const points = handFixture(time, closed, x).landmarks;
+  return { side, score: .98, points: side === 'Left' ? points.map(point => ({ ...point, x: 2*x - point.x })) : points };
+}
+
+function handFrames() {
+  let time = 0;
+  vi.spyOn(performance, 'now').mockImplementation(() => time);
+  return (visible: readonly ('Left' | 'Right')[], closed?: 'Left' | 'Right', mislabel = false) => {
+    time += 60;
+    const hands = visible.map(side => observation(side, time, closed === side));
+    if (mislabel) hands[0].side = hands[0].side === 'Left' ? 'Right' : 'Left';
+    simulation.workers[0].onFrame({ ...handFixture(time), handTimestampMs: time, hands });
+  };
+}
 
 it('starts automatically and gates every game until the shared camera becomes ready', async () => {
   let accept!: (status: TrackingStatus) => void;
@@ -238,6 +255,78 @@ it('sends hover and pinch to a pointer-driven playfield while using its own visi
   canvas.removeAttribute('data-hand-game-cursor');
   send(false);
   expect(cursor().hidden).toBe(false);
+});
+
+it('clicks with a mirrored left hand even if its detected side flips during the pinch', async () => {
+  nav = new HandNavigation(root);
+  await settle();
+  hit = root.querySelector('#route');
+  const click = vi.fn();
+  hit!.addEventListener('click', click);
+  const send = handFrames();
+  for (let i = 0; i < 5; i++) send(['Left']);
+  send(['Left'], 'Left', true);
+  send(['Left'], undefined, true);
+  send(['Left']);
+  expect(click).toHaveBeenCalledOnce();
+});
+
+it('lets either hand click at its own position with both hands visible and keeps a held press on its original hand', async () => {
+  nav = new HandNavigation(root);
+  await settle();
+  const left = root.querySelector('#route')!;
+  const right = root.querySelector('#action')!;
+  const leftClick = vi.fn(), rightClick = vi.fn();
+  left.addEventListener('click', leftClick);
+  right.addEventListener('click', rightClick);
+  Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: (x: number) => x < innerWidth / 2 ? left : right });
+  const send = handFrames();
+  for (let i = 0; i < 5; i++) send(['Right', 'Left']);
+  expect(right.classList.contains('hand-hover')).toBe(true);
+
+  send(['Right', 'Left'], 'Left');
+  expect(left.classList.contains('hand-hover')).toBe(true);
+  send(['Left', 'Right'], 'Right');
+  expect(leftClick).toHaveBeenCalledOnce();
+  send(['Right', 'Left']);
+  expect(rightClick).not.toHaveBeenCalled();
+
+  send(['Left', 'Right'], 'Right');
+  send(['Right', 'Left']);
+  expect(rightClick).toHaveBeenCalledOnce();
+  expect(leftClick).toHaveBeenCalledOnce();
+
+  send(['Right', 'Left'], 'Left');
+  expect(cursor().classList.contains('pressed')).toBe(true);
+  send(['Right']);
+  send(['Right', 'Left'], 'Left');
+  send(['Right', 'Left']);
+  expect(leftClick).toHaveBeenCalledOnce();
+  expect(rightClick).toHaveBeenCalledOnce();
+});
+
+it('forwards a left pinch and its aim to the Arcade playfield even when the right hand was active', async () => {
+  nav = new HandNavigation(root);
+  await settle();
+  const board = document.createElement('canvas'), pause = document.createElement('button');
+  root.append(board, pause);
+  board.getBoundingClientRect = () => new DOMRect(100, 160, 700, 400);
+  pause.getBoundingClientRect = () => new DOMRect(100, 30, 90, 42);
+  const receive = vi.fn();
+  const release = nav.capturePlayfield({ board, pause, receive });
+  const send = handFrames();
+  try {
+    for (let i = 0; i < 5; i++) send(['Right', 'Left']);
+    send(['Right', 'Left'], 'Left');
+    expect(receive).toHaveBeenLastCalledWith(expect.objectContaining({
+      x: expect.closeTo(.177, 2), action: true, frame: expect.objectContaining({ handedness: 'left' }),
+    }));
+
+    send(['Right']);
+    expect(receive).toHaveBeenLastCalledWith(expect.objectContaining({
+      x: expect.closeTo(.823, 2), action: false, frame: expect.objectContaining({ handedness: 'right' }),
+    }));
+  } finally { release(); }
 });
 
 it('keeps measured finger lines in the camera preview and shares its switch with fullscreen', async () => {
