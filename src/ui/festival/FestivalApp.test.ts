@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FestivalGame, FestivalInput } from '../../core/festival/types';
 import { handFixture } from '../../core/robot/handFixture';
-import type { PoseFrame } from '../../core/tracking/types';
+import type { HandNavigation, PlayfieldHandSample } from '../hand/HandNavigation';
 import type { SwordFrame } from '../../core/tracking/sword/types';
 import { setLanguage } from '../../i18n';
 import { FestivalApp } from './FestivalApp';
@@ -19,7 +19,7 @@ const { createGame, wand, hand, roverView } = vi.hoisted(() => ({
   },
   hand: {
     start: vi.fn<() => Promise<boolean>>(), stop: vi.fn(),
-    emit: undefined as ((frame: PoseFrame | null) => void) | undefined,
+    emit: undefined as ((sample: PlayfieldHandSample | null) => void) | undefined,
   },
 }));
 vi.mock('../../core/festival/missions', () => ({ createMission: createGame }));
@@ -41,23 +41,24 @@ vi.mock('../../core/blade/BladeCamera', () => ({
     get running() { return wand.running; }
   },
 }));
-vi.mock('../../core/robot/RobotCamera', () => ({
-  RobotCamera: class {
-    constructor(emit: (frame: PoseFrame | null) => void) { hand.emit = emit; }
-    running = true;
-    start = hand.start;
-    stop = hand.stop;
-  },
+vi.mock('../../core/tracking/CameraFeed', () => ({
+  cameraFeed: { running: true, whenReady: () => hand.start() },
 }));
 
 let root: HTMLElement;
 let app: FestivalApp | undefined;
 let clock: number;
 let callbacks: Map<number, FrameRequestCallback>;
+const navigation: Pick<HandNavigation, 'capturePlayfield'> = {
+  capturePlayfield(field) { hand.emit = field.receive; return hand.stop; },
+};
 function mount(mission?: string, level = 1) {
   history.replaceState(null, '', '?game=arcade&lang=en' + (mission ? '&mission=' + mission : '')+(level===2?'&level=2':''));
-  app = new FestivalApp(root);
+  app = new FestivalApp(root, navigation);
 }
+const handSample = (overControl = false) => hand.emit?.({
+  frame: handFixture(clock), x:.91, y:.45, action:false, overControl,
+});
 const el = <T extends HTMLElement = HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
 const start = () => el('[data-start]').click();
 const mode = (value: string) => el<HTMLInputElement>(`[name=arc-mode][value=${value}]`).click();
@@ -298,7 +299,7 @@ describe('festival practice round', () => {
 });
 
 
-it('draws the native brush without the extra reticle and clears it when the hand goes to a menu', async () => {
+it('draws the native brush and keeps the round running while the cursor is above Pause', async () => {
   mount('paint');
   mode('hand');
   start();
@@ -306,24 +307,20 @@ it('draws the native brush without the extra reticle and clears it when the hand
   const game = currentGame();
   game.showsOwnAim = true;
   const ctx = vi.mocked(HTMLCanvasElement.prototype.getContext).mock.results[0].value as CanvasRenderingContext2D;
-  advance(48, () => hand.emit?.(handFixture(clock, false)));
+  advance(48, handSample);
   expect(game.update).toHaveBeenCalled();
   expect(game.draw).toHaveBeenLastCalledWith(ctx, 800, 560, true);
   expect(ctx.arc).not.toHaveBeenCalled();
 
-  // The shared feed sends null when menu navigation takes this hand.
-  hand.emit?.(null);
-  advance(1);
+  const updates = game.update.mock.calls.length;
+  advance(1, () => handSample(true));
+  expect(game.update.mock.calls.length).toBeGreaterThan(updates);
   expect(game.draw).toHaveBeenLastCalledWith(ctx, 800, 560, false);
-  advance(2, () => hand.emit?.(handFixture(clock, false)));
+  advance(2, handSample);
   expect(game.draw).toHaveBeenLastCalledWith(ctx, 800, 560, true);
   el('[data-pause]').click();
   expect(game.draw).toHaveBeenLastCalledWith(ctx, 800, 560, false);
-  mode('touch');
-  start();
-  expect(el('[data-board]').hasAttribute('data-hand-game-cursor')).toBe(true);
-  el('[data-pause]').click();
-  expect(el('[data-board]').hasAttribute('data-hand-game-cursor')).toBe(false);
+  expect(hand.stop).toHaveBeenCalledOnce();
 });
 
 it('links both Meadow courses and gives the bridge its own fall counter and record', () => {

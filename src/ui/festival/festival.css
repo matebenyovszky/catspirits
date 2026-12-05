@@ -32,7 +32,8 @@
 .arc-controls legend { color:white; margin-bottom:6px; font-weight:700; }
 .arc-controls label { padding:7px; background:#1c293d; border-radius:6px; }
 .arc-controls input { accent-color:#6aeed0; margin-right:8px; }
-.arc-controls button,.arc-top button { padding:11px 15px; border:1px solid #455a72; border-radius:8px; background:#243447; color:white; font-weight:750; }
+.arc-controls button,.arc-stats button { padding:11px 15px; border:1px solid #455a72; border-radius:8px; background:#243447; color:white; font-weight:750; }
+.arc-stats button { padding:6px 12px; font-size:12px; }
 .arc-controls .arc-start { width:100%; background:var(--accent); color:#102331; }
 .arc-more { display:inline-block; margin-top:8px; font-size:13px; }
 @media(max-width:800px) {
@@ -87,7 +88,7 @@
 .arc-levels a { padding: 8px 11px; border: 1px solid #53667c; border-radius: 6px; }
 .arc-levels a[aria-current] { color: #172f29; background: var(--accent); border-color: var(--accent); }
 .arc-room.arc-paint { width: min(1360px,100%); }
-.arc-room.arc-paint:not([data-game-expanded]) .arc-arena {
+.arc-room:is(.arc-paint,[data-hand-active]):not([data-game-expanded]) .arc-arena {
   width: min(100%, max(250px, calc((100dvh - 60px) * 10 / 7)));
   margin-inline: auto;
   scroll-margin-top: 12px;

@@ -4,9 +4,16 @@ import type { TrackingStatus } from '../../core/tracking/CameraPoseTracker';
 import { TrackingOverlay } from '../../core/tracking/TrackingOverlay';
 import type { PoseFrame } from '../../core/tracking/types';
 import { onTrackingLinesChange, setTrackingLinesEnabled, trackingLinesEnabled } from '../../core/tracking/overlayPreference';
-import { HandGesture } from './HandGesture';
+import { HandGesture, HAND_POINT_MAX_AGE_MS } from './HandGesture';
 import { HandPointer } from './HandPointer';
 import './hand.css';
+
+export type PlayfieldHandSample = { x: number; y: number; action: boolean; overControl: boolean; frame: PoseFrame };
+type HandPlayfield = {
+  board: HTMLCanvasElement;
+  pause: HTMLButtonElement;
+  receive: (sample: PlayfieldHandSample | null) => void;
+};
 
 export class HandNavigation {
   private readonly panel = document.createElement('aside');
@@ -34,6 +41,7 @@ export class HandNavigation {
   private held = false;
   private menuWasHit = false;
   private point?: { x: number; y: number };
+  private playfield?: HandPlayfield;
 
   constructor(private readonly root: HTMLElement) {
     this.panel.className = 'hand-navigation';
@@ -107,6 +115,15 @@ export class HandNavigation {
     this.setFullscreenFrame();
   }
 
+  capturePlayfield(playfield: HandPlayfield): () => void {
+    const release = cameraFeed.claimInput();
+    this.playfield = playfield;
+    return () => {
+      if (this.playfield === playfield) this.playfield = undefined;
+      release();
+    };
+  }
+
   setFullscreenFrame(frame?: HTMLElement): void {
     this.cancel();
     this.pointer.closePopup();
@@ -168,21 +185,34 @@ export class HandNavigation {
 
   private frame(frame: PoseFrame): boolean {
     if (!cameraFeed.running) return false;
+    const field = this.playfield;
+    const bounds = field?.board.getBoundingClientRect();
+    if (field && (!bounds?.width || !bounds.height)) { this.cancel(); return true; }
+    // Include the pause strip in the same projection as the board.
+    const top = field && bounds && !field.pause.hidden
+      ? Math.min(bounds.top, field.pause.getBoundingClientRect().top + 1)
+      : bounds?.top ?? 0;
+    const width = bounds?.width ?? innerWidth;
+    const height = bounds ? bounds.bottom - top : innerHeight;
     const sample = this.gesture.update(frame, performance.now(), {
-      width: innerWidth, height: innerHeight, allowDrag: this.pointer.canDrag,
+      width, height, allowDrag: !field && this.pointer.canDrag,
     });
-    if (!sample) { this.cancel(); return false; }
+    if (!sample) { this.cancel(); return !!field; }
     const game = cameraFeed.gameOwnsInput;
-    this.point = { x: sample.x * (innerWidth - 1), y: sample.y * (innerHeight - 1) };
+    this.point = {
+      x: bounds ? bounds.left + sample.x * width : sample.x * (innerWidth - 1),
+      y: top + sample.y * (bounds ? height : height - 1),
+    };
     const { x, y } = this.point;
     const pressed = this.pointer.pressed;
-    const hit = this.pointer.move(x, y, !game);
+    // Inside a captured playfield only the pause control is a DOM target.
+    const hit = this.pointer.move(x, y, !game, field?.pause);
     this.cursor.classList.toggle('target', hit);
     if (this.held && !sample.held && sample.edge !== 'up') this.pointer.cancel();
-    if (sample.edge === 'down' && (!game || (hit && this.menuWasHit))) this.pointer.down();
+    if (sample.edge === 'down' && (!game || (hit && (field || this.menuWasHit)))) this.pointer.down();
     if (sample.edge === 'up') this.pointer.up();
     // A click may synchronously start a camera game and transfer input.
-    if (game !== cameraFeed.gameOwnsInput) return true;
+    if (game !== cameraFeed.gameOwnsInput || field !== this.playfield) return true;
     // Native play owns its aim. A pointer-driven game can also supply its own
     // marker without giving up hover or pinch events from the hand cursor.
     const menuOwnsInput = game && (hit || pressed);
@@ -195,7 +225,15 @@ export class HandNavigation {
     this.cursor.classList.toggle('pressed', sample.held && (!game || hit || pressed));
     this.lastSeen = performance.now();
     this.tick();
-    return menuOwnsInput;
+    if (field && bounds) {
+      field.receive({
+        x: sample.x, y: Math.max(0, Math.min(1, (y - bounds.top) / bounds.height)),
+        action: !menuOwnsInput && sample.edge === 'down', overControl: menuOwnsInput, frame,
+      });
+      return true;
+    }
+    // Hover alone cannot interrupt raw hand tracking in other camera games.
+    return game && (pressed || this.pointer.pressed);
   }
 
   private tick(): void {
@@ -203,7 +241,7 @@ export class HandNavigation {
     this.lastTick = performance.now();
     const run = (now: number) => {
       this.raf = 0;
-      if (document.hidden || now - this.lastSeen > 400) { this.cancel(); return; }
+      if (document.hidden || now - this.lastSeen > HAND_POINT_MAX_AGE_MS) { this.cancel(); return; }
       if (this.point && !this.held && !cameraFeed.gameOwnsInput) {
         const direction = this.point.y < 40 ? -1 : this.point.y > innerHeight - 40 ? 1 : 0;
         if (direction !== this.edgeDirection) { this.edgeDirection = direction; this.edgeSince = now; }
@@ -227,6 +265,7 @@ export class HandNavigation {
     this.point = undefined;
     this.cursor.hidden = true;
     this.edgeDirection = 0;
+    this.playfield?.receive(null);
   }
 
   dispose(): void {

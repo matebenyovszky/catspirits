@@ -1,8 +1,9 @@
 import { getLanguage, localizedHtml, t } from '../../i18n';
 import { ChipAudio } from '../../core/audio/ChipAudio';
 import { BladeCamera } from '../../core/blade/BladeCamera';
-import { RobotCamera } from '../../core/robot/RobotCamera';
+import { cameraFeed } from '../../core/tracking/CameraFeed';
 import { cameraAccessError } from '../../core/tracking/SharedCamera';
+import type { HandNavigation } from '../hand/HandNavigation';
 import { HAND_POINTER_ID } from '../hand/HandPointer';
 import { FestivalControls } from '../../core/festival/controls';
 import type { FestivalGame, FestivalId } from '../../core/festival/types';
@@ -30,7 +31,7 @@ function readBest(id:FestivalId,mode:Mode,level:number): number {
 }
 function controlHelp(id:FestivalId,mode:Mode):string {
   if (mode==='wand') return say('Mutasd a kamerának a puha jelölőbotot. A markolattól a hegye felé két rózsaszín, majd két zöld gyűrű látszódjon.','Show the camera your soft marker wand. From grip to tip the rings are pink, pink, green, green.','Zeige der Kamera den weichen Stab. Vom Griff zur Spitze sind die Ringe rosa, rosa, grün und grün.');
-  if (mode==='hand') return say('Nyisd ki a kezed. A tenyereddel célzol, csippentéssel aktiválsz, kézdöntéssel billentesz.','Open your hand. Aim with your palm, pinch to act and tilt your hand to balance.','Öffne die Hand. Ziele mit der Handfläche, löse mit einer Pinch-Geste aus und neige die Hand zum Balancieren.');
+  if (mode==='hand') return say('A tenyereddel célzol, csippentéssel aktiválsz, kézdöntéssel billentesz. A Szünet gombot is csippentéssel választhatod.','Aim with your palm, pinch to act and tilt your hand to balance. Pinch over the Pause button to pause.','Ziele mit der Handfläche, löse mit einer Pinch-Geste aus und neige die Hand zum Balancieren. Pausiere mit einer Pinch-Geste über der Pausentaste.');
   if(id==='ferry') return say('Fel-le mozgással emelsz, balra-jobbra mozgással billentesz. Középen vízszintes.','Move up or down to lift, left or right to tilt. The centre is level.','Hoch und runter hebt, links und rechts kippt. In der Mitte ist das Brett waagerecht.');
   return say('Mozgasd az egeret vagy húzd az ujjad. Kattints vagy koppints az akcióhoz. A nyilak és a szóköz is működnek.','Move the mouse or drag a finger. Click or tap to act. The arrows and Space also work.','Bewege die Maus oder ziehe mit dem Finger. Klicke oder tippe für die Aktion. Pfeiltasten und Leertaste gehen auch.');
 }
@@ -47,7 +48,8 @@ export class FestivalApp {
   private rover?: RoverDisplay;
   private board?:HTMLCanvasElement;
   private ctx?:CanvasRenderingContext2D;
-  private camera?:BladeCamera|RobotCamera;
+  private camera?:BladeCamera;
+  private releaseHand?: () => void;
   private phase:Phase='ready';
   private mode:Mode='wand';
   private remaining=this.duration;
@@ -65,7 +67,7 @@ export class FestivalApp {
   private wasTracked=false;
   private missingSince?:number;
 
-  constructor(private root:HTMLElement) {
+  constructor(private root:HTMLElement, private readonly navigation: Pick<HandNavigation, 'capturePlayfield'>) {
     root.classList.add('festival-root');
     document.title = (this.id ? titles[this.id]+' · ' : '') + 'Catspirits Arcade';
     root.innerHTML = localizedHtml(gameHeader('arcade')) + (this.id ? this.room(this.id) : this.gallery());
@@ -102,10 +104,10 @@ export class FestivalApp {
   }
   private room(id:FestivalId):string {
     const bridge = id === 'herd' && this.level === 2;
-    return `<section class="arc-room arc-${id}" data-game-frame style="--accent:${accents[id]}"><div class="arc-top"><a data-route href="${link()}">← Arcade</a><h1>${titles[id]}</h1><button type="button" data-pause hidden>${t('Szünet')}</button></div>
+    return `<section class="arc-room arc-${id}" data-game-frame style="--accent:${accents[id]}"><div class="arc-top"><a data-route href="${link()}">← Arcade</a><h1>${titles[id]}</h1></div>
       <div class="arc-layout"><section class="arc-arena"><div class="arc-stats"><span>${t('PONT')} <b data-score>0</b></span><span>${say('Idő','Time','Zeit')} <b data-time>${this.duration}</b></span><span>${say('Rekord','Best','Rekord')} <b data-best>0</b></span>
       ${id==='build' ? `<span>${say('Lépés','Tiles','Felder')} <b data-steps>0</b></span>` : ''}
-      ${bridge ? `<span>${say('Leesés','Falls','Stürze')} <b data-falls>0</b></span>` : ''}</div>
+      ${bridge ? `<span>${say('Leesés','Falls','Stürze')} <b data-falls>0</b></span>` : ''}<button type="button" data-pause hidden>${t('Szünet')}</button></div>
       <div class="arc-screen"><canvas data-board width="${WIDTH}" height="${HEIGHT}" tabindex="0" aria-label="${titles[id]}"></canvas>${id==='rover' ? `<canvas data-rover-canvas width="800" height="560" aria-hidden="true" hidden></canvas><div class="arc-rover-hud" data-rover-hud hidden></div>` : ''}<div class="arc-screen-note" data-note role="status" hidden></div></div></section>
       <aside class="arc-controls"><p class="arc-objective">${description(id)}</p><p>${instructions(id,this.level)}</p>
       ${id==='herd' ? `<nav class="arc-levels" aria-label="${say('Pálya','Course','Strecke')}">
@@ -138,11 +140,12 @@ export class FestivalApp {
       this.y=Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height));
       this.pointerOnBoard=true;
       this.pointer(action);
+      return true;
     };
-    board.addEventListener('pointerdown',e=>{if(e.button===0){position(e,true);board.focus({preventScroll:true});}},{signal});
+    board.addEventListener('pointerdown',e=>{if(e.button===0 && position(e,true))board.focus({preventScroll:true});},{signal});
     board.addEventListener('pointermove',e=>position(e,false),{signal});
     for(const event of ['pointerout','pointercancel']) {
-      board.addEventListener(event,()=>{this.pointerOnBoard=false;},{signal});
+      board.addEventListener(event,e=>{if((e as PointerEvent).pointerId!==HAND_POINTER_ID)this.pointerOnBoard=false;},{signal});
     }
     board.addEventListener('keydown',e=>{
       if(e.key==='Escape'){this.pause();return;}
@@ -170,19 +173,25 @@ export class FestivalApp {
     try {
       if(this.mode!=='touch') {
         this.message(t('Mozgáskövetés előkészítése…'));
-        const camera=this.mode==='wand' ? new BladeCamera(frame=>{
-          if(generation===this.generation)this.controls.sword(frame,performance.now(),false);
-        }) : new RobotCamera(frame=>{
-          if(generation===this.generation)this.controls.hand(frame,performance.now());
-        });
-        this.camera=camera;
-        const ready=await camera.start();
+        let ready: boolean;
+        if (this.mode==='hand') {
+          this.releaseHand=this.navigation.capturePlayfield({
+            board: this.board!, pause: this.el('[data-pause]'),
+            receive: sample => { if(generation===this.generation)this.controls.hand(sample,performance.now()); },
+          });
+          ready=await cameraFeed.whenReady();
+        } else {
+          this.camera=new BladeCamera(frame=>{
+            if(generation===this.generation)this.controls.sword(frame,performance.now(),false);
+          });
+          ready=await this.camera.start();
+        }
         if(generation!==this.generation)return;
-        if(!ready)throw new Error(camera instanceof RobotCamera ? camera.lastError : 'camera-unavailable');
+        if(!ready)throw new Error(cameraFeed.lastError ?? 'camera-unavailable');
       }
       if(generation!==this.generation)return;
       this.phase='playing';this.hud();this.board!.focus({preventScroll:true});
-      if (this.id === 'paint') this.el('.arc-arena').scrollIntoView?.({block:'start'});
+      if (this.mode === 'hand' || this.id === 'paint') this.el('.arc-arena').scrollIntoView?.({block:'start'});
       else this.board!.scrollIntoView?.({block:'nearest'});
       this.raf=requestAnimationFrame(now=>this.frame(now));
     } catch(error) {
@@ -193,10 +202,10 @@ export class FestivalApp {
   }
   private halt():void {
     ++this.generation;cancelAnimationFrame(this.raf);this.raf=0;this.previous=0;
+    this.releaseHand?.();this.releaseHand=undefined;
     this.camera?.stop();this.camera=undefined;this.controls.reset();this.keys.clear();
     this.audio.stop();
     this.aim=undefined; this.draw();
-    this.board?.removeAttribute('data-hand-game-cursor');
   }
   private pause():void {
     if(this.phase==='over'){this.audio.sleep();return;}
@@ -211,7 +220,7 @@ export class FestivalApp {
   private frame(now:number):void {
     if(this.phase!=='playing')return;
     if(document.hidden){this.pause();return;}
-    if(this.camera && !this.camera.running){this.pause();this.el('[data-result]').textContent=t('A kamera leállt. A folytatáshoz indítsd újra.');return;}
+    if((this.camera && !this.camera.running) || (this.releaseHand && !cameraFeed.running)){this.pause();this.el('[data-result]').textContent=t('A kamera leállt. A folytatáshoz indítsd újra.');return;}
     if(this.previous && now-this.previous<1000/62){this.raf=requestAnimationFrame(time=>this.frame(time));return;}
     const clockStep=this.previous ? Math.max(0,(now-this.previous)/1000) : 0;
     // Keep booth rounds on wall time while bounding physics work after a long display stall.
@@ -235,7 +244,7 @@ export class FestivalApp {
       const elapsed=this.missingSince===undefined ? clockStep : 0;
       this.missingSince=undefined;
       this.wasTracked=true;
-      this.aim=this.mode!=='touch' || this.pointerOnBoard ? input : undefined;
+      this.aim=(this.mode!=='touch' || this.pointerOnBoard) && !this.controls.handOverControl ? input : undefined;
       const playTime=Math.max(0,elapsed-this.countdown);
       this.countdown=Math.max(0,this.countdown-elapsed);
       if(this.countdown>0){this.message(String(Math.ceil(this.countdown)));this.draw();}
@@ -281,11 +290,11 @@ export class FestivalApp {
     const falls = this.game?.falls ?? 0;
     const key=[this.phase,this.game?.score,Math.ceil(this.remaining),this.mode,steps,falls].join('.');
     if(key===this.lastHud)return;this.lastHud=key;
-    this.board?.toggleAttribute('data-hand-game-cursor',this.phase==='playing' && this.mode==='touch');
     this.el('[data-score]').textContent=String(this.game?.score??0);this.el('[data-time]').textContent=String(Math.ceil(this.remaining));
     if (this.id==='build') this.el('[data-steps]').textContent=String(steps);
     if (this.id==='herd' && this.level===2) this.el('[data-falls]').textContent=String(falls);
     const active=this.phase==='playing' || this.phase==='loading';
+    this.el('.arc-room').toggleAttribute('data-hand-active',active && this.mode==='hand');
     if(this.pausedButton!==active || !active) {
       this.el('[data-pause]').hidden=!active;this.el('[data-start]').hidden=active;this.pausedButton=active;
     }

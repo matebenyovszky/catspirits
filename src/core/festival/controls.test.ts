@@ -3,6 +3,10 @@ import { FestivalControls, horizontalAngle } from './controls';
 import { handFixture } from '../robot/handFixture';
 import { type SwordFrame, SWORD_MAX_AGE_MS } from '../tracking/sword/types';
 
+const hand = (t: number, action = false, overControl = false) => ({
+  frame: handFixture(t), x: .93, y: .44, action, overControl,
+});
+
 const wand = (t:number,x=.5,y=.45,dx=.18,dy=0,media=t):SwordFrame => ({
   base:{x:1-x+dx,y:y-dy}, tip:{x:1-x,y}, timestampMs:t, mediaTimeMs:media,
   source:'four-ring-2d', visibleRings:4, confidence:.95, imageAspectRatio:16/9,
@@ -66,25 +70,25 @@ it('measures physical slope in camera aspect units and holds the tilt sign acros
   expect(horizontalAngle(0,-1)).toBe(horizontalAngle(0,1));
 });
 
-it('requires an open hand before a pinch, preserves a pending edge across duplicate or late frames and does not repeat it',()=>{
+it('uses the mapped playfield point and latches a pinch once across duplicate or late frames',()=>{
   const controls=new FestivalControls();
-  for(const t of [0,60,120,180])controls.hand(handFixture(t,true),t);
-  expect(controls.read(180,true)?.action).toBe(false);
-  for(const t of [200,260,320,380])controls.hand(handFixture(t,false),t);
-  controls.hand(handFixture(400,true),400);controls.hand(handFixture(465,true),465);
-  controls.hand(handFixture(465,false),470);controls.hand(handFixture(430,false),475);
-  expect(controls.read(480,true)?.action).toBe(true);
-  controls.hand(handFixture(520,true),520);expect(controls.read(525,true)?.action).toBe(false);
+  controls.hand(hand(400,true),400);controls.hand(hand(465),465);
+  controls.hand(hand(465),470);controls.hand(hand(430),475);
+  expect(controls.read(480,true)).toMatchObject({x:.93,y:.44,action:true});
+  expect(controls.read(481,true)?.action).toBe(false);
 });
 
-it('cannot fire a pending pinch after switching hands, dropping tracking, or receiving invalid time',()=>{
+it('clears a pending pinch over Pause, after switching hands, or after tracking loss',()=>{
   const c=new FestivalControls();
-  for(const t of [0,80,165])c.hand(handFixture(t),t);
-  c.hand(handFixture(185,true),185);c.hand(handFixture(245,true),245);
-  c.hand({...handFixture(265,true),handedness:'left'},265);
+  c.hand(hand(165,true),165);
+  c.hand(hand(185,false,true),185);
+  expect(c.handOverControl).toBe(true);
+  expect(c.read(185,true)?.action).toBe(false);
+  c.hand(hand(245,true),245);
+  c.hand({...hand(265),frame:{...handFixture(265),handedness:'left'}},265);
   expect(c.read(270,true)?.action).toBe(false);
-  expect(c.read(530,true)).toBeNull();
-  c.hand(handFixture(535,true),535);c.hand(handFixture(610,true),610);
-  expect(c.read(615,true)?.action).toBe(false);
-  c.hand(handFixture(NaN),635);expect(c.read(640,true)).toBeNull();
+  expect(c.read(666,true)).toBeNull();
+  c.hand(hand(670,true),670);c.hand(null,671);
+  expect(c.read(672,true)).toBeNull();
+  c.hand(hand(NaN),680);expect(c.read(680,true)).toBeNull();
 });

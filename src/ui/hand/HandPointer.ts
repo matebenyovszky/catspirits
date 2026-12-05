@@ -10,6 +10,7 @@ export class HandPointer {
   private popup?: HTMLElement;
   private rangeChanged = false;
   private allowCanvas = true;
+  private scope?: HTMLElement;
   get pressed(): boolean { return this.target !== null; }
   get usesGameCursor(): boolean {
     return (this.target ?? this.hover)?.hasAttribute('data-hand-game-cursor') ?? false;
@@ -21,6 +22,7 @@ export class HandPointer {
   private actionable(element: Element | null): HTMLElement | null {
     const target = element?.closest<HTMLElement>('button,a[href],input,select,label,summary,canvas,[role="button"]') ?? null;
     if (!target || target.closest('[inert],[hidden]') || target.matches(':disabled,[aria-disabled="true"]')) return null;
+    if (this.scope && !this.scope.contains(target)) return null;
     if (target instanceof HTMLLabelElement && target.control) return target.control.matches(':disabled') ? null : target.control;
     return this.gameOwns(target) ? null : target;
   }
@@ -28,8 +30,8 @@ export class HandPointer {
     return target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: HAND_POINTER_ID,
       pointerType: 'mouse', isPrimary: true, button: 0, buttons, clientX: this.x, clientY: this.y }));
   }
-  move(x: number, y: number, allowCanvas = true): boolean {
-    this.x = x; this.y = y; this.allowCanvas = allowCanvas;
+  move(x: number, y: number, allowCanvas = true, scope?: HTMLElement): boolean {
+    this.x = x; this.y = y; this.allowCanvas = allowCanvas; this.scope = scope;
     const hit = this.actionable(document.elementFromPoint(x,y));
     this.setHover(hit);
     if (this.target && (!this.target.isConnected || this.target.closest('[inert],[hidden]') || this.target.matches(':disabled') || this.gameOwns(this.target))) this.cancel();

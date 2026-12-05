@@ -144,6 +144,8 @@ it('hands off the cursor to native play and reserves a pinch over menu controls 
     expect(gameClick).not.toHaveBeenCalled();
     expect(native).toHaveBeenLastCalledWith(expect.objectContaining({ timestampMs: time }));
     hit = menu;
+    send(false);
+    expect(native).toHaveBeenLastCalledWith(expect.objectContaining({ timestampMs: time }));
     for (const closed of [false, false, false, false, true, false]) send(closed);
     expect(cursor().hidden).toBe(false);
     expect(menuClick).toHaveBeenCalledOnce();
@@ -159,6 +161,46 @@ it('hands off the cursor to native play and reserves a pinch over menu controls 
   } finally {
     release();
     off();
+  }
+});
+
+it('keeps the right side of an Arcade playfield under hand control and only reserves the Pause button', async () => {
+  nav = new HandNavigation(root);
+  await settle();
+  const board = document.createElement('canvas');
+  const pause = document.createElement('button');
+  root.append(board, pause);
+  board.getBoundingClientRect = () => new DOMRect(100, 160, 700, 400);
+  pause.getBoundingClientRect = () => new DOMRect(710, 112, 90, 42);
+  const menu = root.querySelector<HTMLButtonElement>('#route')!;
+  const menuClick = vi.fn(), receive = vi.fn();
+  menu.addEventListener('click', menuClick);
+  const release = nav.capturePlayfield({ board, pause, receive });
+  const pauseClick = vi.fn(release);
+  pause.addEventListener('click', pauseClick);
+  let time = 0;
+  vi.spyOn(performance, 'now').mockImplementation(() => time);
+  const send = (closed: boolean, y: number) => simulation.workers[0].onFrame(handFixture(time += 65, closed, .19, y));
+  try {
+    // A sidebar button at the same viewport-relative position must not steal the hand.
+    hit = menu;
+    for (const closed of [false, false, false, false, true, true, false]) send(closed, .5);
+    expect(cursor().hidden).toBe(true);
+    expect(menuClick).not.toHaveBeenCalled();
+    expect(receive.mock.calls.filter(([sample]) => sample?.action)).toHaveLength(1);
+    expect(receive.mock.calls.every(([sample]) => sample?.x > .95 && !sample.overControl)).toBe(true);
+    expect(receive.mock.lastCall?.[0].y).toBeCloseTo(.43, 2);
+
+    hit = pause;
+    for (const closed of [false, false, false, false, true, false]) send(closed, .10);
+    expect(receive).toHaveBeenLastCalledWith(expect.objectContaining({ y: 0, overControl: true, action: false }));
+    expect(pauseClick).toHaveBeenCalledOnce();
+    expect(cameraFeed.gameOwnsInput).toBe(false);
+    hit = menu;
+    send(false, .5);
+    expect(cursor().hidden).toBe(false);
+  } finally {
+    release();
   }
 });
 

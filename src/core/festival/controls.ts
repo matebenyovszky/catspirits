@@ -1,11 +1,10 @@
 import { clipBlade, swordToScreen, SWORD_MAX_AGE_MS, validSword, type SwordFrame } from '../tracking/sword/types';
-import { HandGesture } from '../../ui/hand/HandGesture';
-import type { PoseFrame } from '../tracking/types';
+import { HAND_POINT_MAX_AGE_MS } from '../../ui/hand/HandGesture';
+import type { PlayfieldHandSample } from '../../ui/hand/HandNavigation';
 import type { FestivalInput } from './types';
 
 export const neutral = (): FestivalInput => ({ x: .5, y: .5, angle: 0, action: false });
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
-const HAND_MAX_AGE_MS = 260;
 const HALF_TURN = Math.PI / 2;
 
 /** Signed slope of an undirected segment. Swapping its ends keeps it level. */
@@ -26,7 +25,6 @@ function stableSlope(dx: number, dy: number, previous: number): number {
 
 /** Actions are latched between camera and display frames and consumed exactly once. */
 export class FestivalControls {
-  private gesture = new HandGesture();
   private source: 'hand' | 'wand' | null = null;
   private observed = -Infinity;
   private last = -Infinity;
@@ -37,6 +35,7 @@ export class FestivalControls {
   private anchorTime = 0;
   private settled = false;
   private input = neutral();
+  handOverControl = false;
 
   reset(): void {
     this.observed = -Infinity;
@@ -45,12 +44,12 @@ export class FestivalControls {
   }
 
   private invalidate(): void {
-    this.gesture.reset();
     this.source = null;
     this.last = this.lastAction = -Infinity;
     this.side = undefined;
     this.settled = false;
     this.input = neutral();
+    this.handOverControl = false;
   }
 
   sword(frame: SwordFrame | null, now: number, dwell: boolean): void {
@@ -96,24 +95,24 @@ export class FestivalControls {
     this.source = 'wand';
   }
 
-  hand(frame: PoseFrame | null, now: number): void {
-    if (!frame) { this.invalidate(); return; }
+  hand(sample: PlayfieldHandSample | null, now: number): void {
+    if (!sample) { this.invalidate(); return; }
+    const { frame, x, y, action, overControl } = sample;
     const stamp = frame.timestampMs;
     if (Number.isFinite(stamp) && stamp <= this.observed) return;
     const aspect = frame.imageAspectRatio ?? 4/3;
-    if (!Number.isFinite(stamp) || !Number.isFinite(now) || stamp > now + 5 || now - stamp > HAND_MAX_AGE_MS ||
+    if (!Number.isFinite(stamp) || !Number.isFinite(now) || stamp > now + 50 || now - stamp > HAND_POINT_MAX_AGE_MS ||
         !Number.isFinite(aspect) || aspect <= 0) { this.invalidate(); return; }
     this.observed = stamp;
-    if (this.source !== 'hand' || stamp - this.last > HAND_MAX_AGE_MS ||
+    if (this.source !== 'hand' || stamp - this.last > HAND_POINT_MAX_AGE_MS ||
         (this.side && frame.handedness && this.side !== frame.handedness)) this.invalidate();
-    const point = this.gesture.update(frame, now, { width:800, height:560, allowDrag:false });
-    if (!point) { this.invalidate(); return; }
     const [index, pinky] = [frame.landmarks[5], frame.landmarks[17]];
     this.input = {
-      x: point.x, y: point.y,
+      x, y,
       angle: stableSlope((index.x - pinky.x) * aspect, pinky.y - index.y, this.input.angle),
-      action: this.input.action || point.edge === 'down',
+      action: !overControl && (this.input.action || action),
     };
+    this.handOverControl = overControl;
     this.last = stamp;
     this.side = frame.handedness;
     this.source = 'hand';
@@ -127,7 +126,7 @@ export class FestivalControls {
   read(now: number, camera: boolean): FestivalInput | null {
     if (camera) {
       if (!this.source) return null;
-      const maxAge = this.source === 'wand' ? SWORD_MAX_AGE_MS : HAND_MAX_AGE_MS;
+      const maxAge = this.source === 'wand' ? SWORD_MAX_AGE_MS : HAND_POINT_MAX_AGE_MS;
       if (!Number.isFinite(now) || now - this.last > maxAge) {
         this.invalidate();
         return null;

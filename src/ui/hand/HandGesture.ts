@@ -1,6 +1,7 @@
 import type { PoseFrame } from '../../core/tracking/types';
 import { fastPinch, fingerReach, landmarkDistance, pinchRatio, PINCH_CLOSE_RATIO, PINCH_RELEASE_RATIO, PINCH_WIDE_OPEN_RATIO } from '../../core/tracking/HandGeometry';
 export type HandPoint = { x: number; y: number; held: boolean; edge: 'down' | 'up' | null };
+export const HAND_POINT_MAX_AGE_MS = 400;
 type PointerSpace = { width: number; height: number; allowDrag: boolean };
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 /** Palm-relative pinch with hysteresis, real-time debounce and open-to-arm.
@@ -27,8 +28,9 @@ export class HandGesture {
   reset(): void { this.last = this.openSince = this.candidateSince = -Infinity; this.armed = this.held = this.candidate = false; this.side = undefined; this.position = this.pinchAnchor = this.dragBase = undefined; this.dragging = false; this.previousRatio = Infinity; this.fistSince = Infinity; this.fist = false; this.releaseUntil = 0; this.dragSince = -Infinity; }
   update(frame: PoseFrame, now = performance.now(), space: PointerSpace = { width: 1000, height: 1000, allowDrag: true }): HandPoint | null {
     const points = frame.landmarks, time = frame.timestampMs;
-    if (points.length !== 21 || now - time > 400 || time > now + 50 || time <= this.last || points.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.y))) { this.reset(); return null; }
-    if (time - this.last > 400 || (this.side && frame.handedness && this.side !== frame.handedness)) this.reset();
+    if (points.length !== 21 || !Number.isFinite(time) || !Number.isFinite(now) || now - time > HAND_POINT_MAX_AGE_MS ||
+      time > now + 50 || time <= this.last || points.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.y))) { this.reset(); return null; }
+    if (time - this.last > HAND_POINT_MAX_AGE_MS || (this.side && frame.handedness && this.side !== frame.handedness)) this.reset();
     const elapsed = time - this.last;
     const dt = Math.min(100, elapsed); this.last = time; this.side = frame.handedness;
     const aspect = frame.imageAspectRatio ?? 4 / 3;

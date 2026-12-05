@@ -35,7 +35,7 @@ async function renderRoute(focus = false): Promise<void> {
     for (const attr of root.getAttributeNames()) if (attr.startsWith('data-')) root.removeAttribute(attr);
     root.className = '';
     initializeLanguage();
-    active = new App(root);
+    active = new App(root, navigation);
     root.scrollTop = 0;
     if (focus) {
       root.tabIndex = -1;
