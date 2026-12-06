@@ -1,3 +1,4 @@
+import { RobotGestureHands } from '../../core/robot/RobotGestureHands';
 import { gameElements } from '../shell/gameElements';
 import { HAND_POINTER_ID } from '../hand/HandPointer';
 import { neonScene } from '../shell/NeonScene';
@@ -9,7 +10,7 @@ import { localizedHtml, t } from '../../i18n';
 import { RobotCamera } from '../../core/robot/RobotCamera';
 import type { PoseFrame } from '../../core/tracking/types';
 import { RobotArmInput } from '../../core/robot/RobotArmInput';
-import { RobotPinchInput, type PinchState } from '../../core/robot/RobotPinchInput';
+import type { PinchState } from '../../core/robot/RobotPinchInput';
 import { RobotSimulation, type RobotLevel } from '../../core/robot/RobotSimulation';
 import type { RobotView3D } from './RobotView3D';
 import type { Point } from '../../core/robot/RobotSimulation';
@@ -26,7 +27,7 @@ export class RobotApp {
   private spatialView: RobotView3D | null = null;
   private viewLoading = false;
   private camera: RobotCamera;
-  private handInput = new RobotPinchInput('hand');
+  private handInput = new RobotGestureHands();
   private gesture: 'hand' | 'pinch' = 'hand';
   private armInput = new RobotArmInput();
   private armTracked = false;
@@ -234,8 +235,11 @@ export class RobotApp {
     const elapsed = this.previous ? (time - this.previous) / 1000 : 0;
     if (this.previous && elapsed < 1 / 62) { this.startFrames(); return; }
     this.previous = time; const dt = Math.min(elapsed, .05);
-    this.pinch = this.source === 'camera' && this.camera.running ? this.handInput.update(this.hands, performance.now(), this.game.holding !== null) : null;
-    const arm = this.source === 'camera' && this.camera.running && this.pinch?.armed ? this.armInput.update(this.hands, performance.now()) : null;
+    const selected = this.source === 'camera' && this.camera.running
+      ? this.handInput.update(this.hands, performance.now(), this.game.holding !== null) : undefined;
+    this.pinch = selected?.point ?? null;
+    if (selected?.switched) { this.armInput.reset(); this.armTracked = false; }
+    const arm = selected?.point.armed ? this.armInput.update(selected.frame, performance.now()) : null;
     if (this.armTracked && !arm && this.game.holding !== null) {
       this.handInput.rearm();
       this.pinch = null;

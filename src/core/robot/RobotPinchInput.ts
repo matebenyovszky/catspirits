@@ -1,18 +1,17 @@
 import type { PoseFrame } from '../tracking/types';
-import { fingerReach, pinchRatio } from '../tracking/HandGeometry';
+import { HandClosure, PinchGesture } from '../tracking/gestures';
+import { PINCH_RELEASE_RATIO } from '../tracking/HandGeometry';
 import { reachable, type Point } from './RobotSimulation';
 export type PinchState = { point: Point; grip: 'open' | 'closed' | null; armed: boolean; closed: boolean; depth: number | null };
-/** Single-hand control with image-aspect normalization, hysteresis and measured-
- * frame debounce. Reacquisition must match the held gripper before any new edge. */
+/** Translate gestures into a gripper command and a calibrated arm target. Reacquisition must match the held gripper before any new edge. */
 export class RobotPinchInput {
   constructor(private gesture: 'hand' | 'pinch' = 'pinch') {}
   setGesture(gesture: 'hand' | 'pinch'): void { this.gesture = gesture; this.rearm(); }
   private side: string | null = null;
   private stamp = -Infinity;
   private last: PinchState | null = null;
-  private candidate: boolean | null = null;
-  private since = 0;
-  private samples = 0;
+  private pinch = new PinchGesture();
+  private closure = new HandClosure();
   private armed = false;
   private closed = false;
   private palm: Point | null = null;
@@ -20,13 +19,13 @@ export class RobotPinchInput {
   private baseSize: number | null = null;
   private depth = 0;
   reset(): void { this.side = null; this.stamp = -Infinity; this.palm = null; this.sizes = []; this.baseSize = null; this.depth = 0; this.rearm(); }
-  rearm(): void { this.armed = false; this.candidate = null; this.samples = 0; this.last = null; }
+  rearm(): void { this.armed = false; this.pinch.reset(); this.closure.reset(); this.last = null; }
   calibrateDepth(): void { this.sizes = []; this.baseSize = null; this.depth = 0; }
   update(frame: PoseFrame | null, now: number, holding: boolean): PinchState | null {
     const points = frame?.landmarks;
     if (!frame || !Number.isFinite(frame.timestampMs) || frame.timestampMs > now + 5 || now - frame.timestampMs > 250
       || !Number.isFinite(frame.imageAspectRatio) || frame.imageAspectRatio! <= 0 || frame.imageAspectRatio! > 4
-      || !['left', 'right'].includes(frame.handedness ?? '') || !Number.isFinite(frame.handednessScore) || frame.handednessScore! < .65
+      || !['left', 'right'].includes(frame.handedness ?? '') || !Number.isFinite(frame.handednessScore)
       || points?.length !== 21 || ![0, 4, 5, 8, 9, 17].every(i => points[i] && [points[i].x, points[i].y, points[i].z].every(Number.isFinite) && points[i].x >= 0 && points[i].x <= 1 && points[i].y >= 0 && points[i].y <= 1)) {
       this.rearm(); this.palm = null; return null;
     }
@@ -41,32 +40,31 @@ export class RobotPinchInput {
     if (frame.timestampMs - this.stamp > 250) this.rearm();
     this.stamp = frame.timestampMs; this.side = frame.handedness!;
     this.palm = this.palm ? { x: this.palm.x * .3 + palm.x * .7, y: this.palm.y * .3 + palm.y * .7 } : palm;
-    let candidate: boolean | null;
+    const hand = { points, worldPoints: frame.worldLandmarks };
+    let openForCalibration: boolean;
+    let closed: boolean | null;
     if (this.gesture === 'hand') {
-      if (![8, 12, 16, 20].every(i => points[i] && points[i].x >= 0 && points[i].x <= 1 && points[i].y >= 0 && points[i].y <= 1)) {
-        this.rearm(); return null;
-      }
-      const reach = fingerReach(points, frame.worldLandmarks, aspect);
-      if (!Number.isFinite(reach)) { this.rearm(); return null; }
-      candidate = reach < 1.2 ? true : reach > 1.45 ? false : null;
+      const pose = this.closure.update(hand, this.stamp, aspect);
+      if (!pose) { this.rearm(); return null; }
+      openForCalibration = pose.candidate === 'open';
+      closed = pose.posture === null ? null : pose.posture === 'closed';
     } else {
-      const ratio = pinchRatio(points, frame.worldLandmarks, aspect);
-      if (!Number.isFinite(ratio)) { this.rearm(); return null; }
-      candidate = ratio < .36 ? true : ratio > .58 ? false : null;
+      const pose = this.pinch.update(hand, this.stamp, aspect, now, holding && !this.armed);
+      if (!pose) { this.rearm(); return null; }
+      openForCalibration = !pose.fist && pose.ratio >= PINCH_RELEASE_RATIO;
+      closed = pose.armed ? pose.held : null;
     }
     let grip: PinchState['grip'] = null;
-    if (candidate === null) { this.candidate = null; this.samples = 0; }
-    else {
-      if (candidate !== this.candidate) { this.candidate = candidate; this.since = this.stamp; this.samples = 0; }
-      this.samples++;
-      if (this.samples >= 3 && this.stamp - this.since >= 100) {
-        if (!this.armed) { if (candidate === holding) { this.closed = candidate; this.armed = true; } }
-        else if (candidate !== this.closed) { this.closed = candidate; grip = candidate ? 'closed' : 'open'; }
+    if (closed !== null) {
+      if (!this.armed) {
+        if (closed === holding) { this.closed = closed; this.armed = true; }
+      } else if (closed !== this.closed) {
+        this.closed = closed; grip = closed ? 'closed' : 'open';
       }
     }
     // Apparent palm size is only a calibrated depth proxy, not metric depth.
     // A stationary, open hand establishes the table plane; rotation can affect it.
-    if (!this.baseSize && candidate === false) {
+    if (!this.baseSize && openForCalibration) {
       this.sizes.push(size); if (this.sizes.length > 15) this.sizes.shift();
       if (this.sizes.length === 15 && Math.max(...this.sizes) / Math.min(...this.sizes) < 1.12) this.baseSize = this.sizes.reduce((a, b) => a + b, 0) / 15;
     }

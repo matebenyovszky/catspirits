@@ -1,6 +1,6 @@
 import { clipBlade, swordToScreen, SWORD_MAX_AGE_MS, validSword, type SwordFrame } from '../tracking/sword/types';
 import type { PoseFrame } from '../tracking/types';
-import { HAND_POINT_MAX_AGE_MS } from '../../ui/hand/HandGesture';
+import { HAND_POINT_MAX_AGE_MS } from '../tracking/gestures';
 import type { PlayfieldHandSample } from '../../ui/hand/HandNavigation';
 import type { FestivalInput } from './types';
 

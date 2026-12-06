@@ -14,6 +14,13 @@
 - [x] A Fényalagút legyen végigjárható kétirányú döntéssel. A vízszintesen tartott komp ütközzön a szűk kanyarokban akkor is, ha a középpontja követi az utat.
 - [x] Automatikus módban a mért jelölőbot vegye át az irányítást, letételkor két kézzel folytatódjon ugyanaz a kör.
 
+## Újrahasználható kézgesztusok
+
+- [x] A menü, a Galaxisfa és a Bit Rescue ugyanazon mintán, ugyanabban a pillanatban ismerje fel a bal és jobb kéz csippentését.
+- [x] A robot kéznyitással és kézcsukással is irányítható maradjon. A fogást indító kéz követésének megszakadása ne engedje el a tárgyat.
+- [x] A Galaxisfa kétkezes nagyítása maradjon elérhető. A nagyítás felengedése ne válasszon ki egy célpontot.
+- [x] Egy új játék külön is átvehesse bármelyik gesztust. [Fejlesztői példák](hand-gestures.md)
+
 ## Hátralévő kipróbálás és kiterjesztés
 
 - [ ] Fizikai bottal asztali kamerán és iPhone-on próbáljuk ki a híd két szélét, a gyors felvételt, a rövid takarást és a bot letételét. Mérjük meg a váltási időt és a képfrissítést. Az automatikus mód üresjáratban legfeljebb másodpercenként nyolcszor keres botot.

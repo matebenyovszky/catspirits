@@ -2,7 +2,8 @@ import type { PoseLandmark } from '../tracking/types';
 import type { HandLandmarks as Hand } from '../tracking/types';
 import { associateHands, type HandMemory, type HandSide } from '../tracking/HandAssociation';
 
-import { fastPinch, fingerReach, pinchRatio, PINCH_CLOSE_RATIO, PINCH_RELEASE_RATIO, PINCH_WIDE_OPEN_RATIO } from '../tracking/HandGeometry';
+import { PinchGesture, TwoHandZoom } from '../tracking/gestures';
+
 
 export type { HandSide } from '../tracking/HandAssociation';
 
@@ -22,13 +23,12 @@ export type HandFrame = {
   grab?: { dx: number; dy: number; zoom: number };
 };
 type HandTrack = HandMemory & { gesture: SpatialGesture; time: number; shown: boolean; pinched: boolean };
-type PinchPair = { x: number; y: number; gap: number };
 const HAND_GRACE_MS = 180;
 
 /** An open hand arms pinch selection and fist steering. Keep the pre-pinch aim through release. */
 class SpatialGesture {
   private lastTime = -Infinity;
-  private openSince = Infinity;
+  private readonly pinch = new PinchGesture();
   private candidateSince = Infinity;
   private candidate: Grip | null = null;
   private grip: Grip | null = null;
@@ -43,22 +43,19 @@ class SpatialGesture {
   private dragging = false;
   private releaseUntil = 0;
   private freeAim?: Point;
-  private previousRatio = Infinity;
+
 
   update(hand: Hand, time: number, aspect: number, screen: Screen): HandPosition | undefined {
     const points = hand.points;
     if (time <= this.lastTime) return;
-    const ratio = pinchRatio(points, hand.worldPoints, aspect);
-    if (!Number.isFinite(ratio)) return;
-    const reach = fingerReach(points, hand.worldPoints, aspect);
-    const fist = reach < 1.2 && ratio > .40;
-    const quickClose = this.candidate !== 'fist' && fastPinch(ratio, this.previousRatio, time - this.lastTime, reach);
-    this.previousRatio = ratio;
-    // Keep the acquired grip until it releases. A thumb crossing the index
-    // during a wrist turn cannot turn an established fist into a click.
-    const candidate = this.grip === 'fist' ? (reach < 1.45 ? 'fist' : null)
-      : (this.grip === 'pinch' ? ratio < PINCH_RELEASE_RATIO : quickClose || ratio < PINCH_CLOSE_RATIO) ? 'pinch'
-      : !this.grip && fist ? 'fist' : null;
+    const pinch = this.pinch.update(hand, time, aspect);
+    if (!pinch) return;
+    const {ratio, reach} = pinch;
+    if (pinch.armed) this.armed = true;
+    // Keep an established steering fist through small changes in thumb position.
+    const fist = this.grip === 'fist' ? reach < 1.45 : this.armed && !this.grip && reach < 1.2 && ratio > .4;
+    const candidate: Grip | null = this.grip === 'fist' ? (fist ? 'fist' : null)
+      : pinch.held ? 'pinch' : fist ? 'fist' : null;
     const usePalm = this.grip === 'fist' || candidate === 'fist';
     const contact = usePalm ? { x: 1 - points[9].x, y: points[9].y }
       : { x: 1 - (points[4].x + points[8].x) / 2, y: (points[4].y + points[8].y) / 2 };
@@ -71,14 +68,6 @@ class SpatialGesture {
       y: previousAim.y + (target.y - previousAim.y) * alpha,
     };
 
-    if (!this.armed) {
-      if (ratio > .64 && !candidate) {
-        this.openSince = Math.min(time, this.openSince);
-        this.armed = time - this.openSince >= 145;
-      } else {
-        this.openSince = Infinity;
-      }
-    }
     if (this.armed && !usePalm && !this.anchor && ratio < .65) {
       this.anchor = this.position ?? target;
       this.anchorTime = time;
@@ -89,17 +78,17 @@ class SpatialGesture {
     }
     const previousGrip = this.grip;
     let edge: Cursor['edge'];
-    const clearPinchEdge = candidate === 'pinch' ? quickClose : this.grip === 'pinch' && ratio >= PINCH_WIDE_OPEN_RATIO;
-    const confirmMs = candidate === 'pinch' ? 20 : this.grip === 'pinch' ? 28 : candidate ? 35 : 85;
-    if (this.armed && this.grip !== candidate && (clearPinchEdge || time - this.candidateSince >= confirmMs)) {
+    const fistTransition = this.grip === 'fist' || candidate === 'fist';
+    if (fistTransition && this.armed && this.grip !== candidate && time-this.candidateSince >= (candidate ? 35 : 85)) {
       this.grip = candidate;
       edge = candidate ? 'down' : 'up';
-      if (candidate) this.holdMeasure = candidate === 'fist' ? reach : ratio;
-      if (!candidate && previousGrip === 'fist') {
-        this.armed = false;
-        this.openSince = Infinity;
-      }
+      this.pinch.reset();
+      if (!candidate) this.armed = false;
+    } else if (!fistTransition && pinch.edge) {
+      this.grip = pinch.held ? 'pinch' : null;
+      edge = pinch.edge;
     }
+    if (edge === 'down') this.holdMeasure = this.grip === 'fist' ? reach : ratio;
     const held = this.grip !== null;
     const measure = this.grip === 'fist' ? reach : ratio;
     const steering = held && this.grip === candidate && measure <= this.holdMeasure + (this.grip === 'fist' ? .22 : .17);
@@ -159,15 +148,13 @@ export class HandGestures {
   private readonly tracks = new Map<HandSide, HandTrack>();
   private body?: { points: readonly PoseLandmark[]; time: number; aspect: number };
   private lastTime = -Infinity;
-  private waitForRelease = false;
-  private pair?: PinchPair;
+  private readonly zoom = new TwoHandZoom();
 
   reset(): void {
     this.tracks.clear();
     this.body = undefined;
     this.lastTime = -Infinity;
-    this.waitForRelease = false;
-    this.pair = undefined;
+    this.zoom.reset();
   }
 
   update(hands: readonly Hand[], time: number, aspect: number, screen: Screen, body?: readonly PoseLandmark[]): HandFrame {
@@ -186,7 +173,7 @@ export class HandGestures {
       const { hand, wrist, bodySide } = observation;
       const previous = this.tracks.get(side);
       const nearby = previous && Math.hypot((previous.wrist.x - wrist.x) * aspect, previous.wrist.y - wrist.y) < .24;
-      const continuous = nearby && (previous.time === previousFrame || this.waitForRelease);
+      const continuous = nearby && (previous.time === previousFrame || this.zoom.captured);
       const gesture = continuous ? previous.gesture : new SpatialGesture();
       const state = gesture.update(hand, time, aspect, screen);
       if (!state) continue;
@@ -198,31 +185,8 @@ export class HandGestures {
     }
 
     const held = found.filter(hand => hand.cursor.held && hand.grip === 'pinch');
-    if (held.length === 2) {
-      this.waitForRelease = true;
-      if (held.some(hand => !hand.steering)) {
-        this.pair = undefined;
-        return { time, aspect, hands: found, cancel: true };
-      }
-      const [first, second] = held;
-      const centerX = (first.projectedContact.x + second.projectedContact.x) * screen.width / 2;
-      const centerY = (first.projectedContact.y + second.projectedContact.y) * screen.height / 2;
-      const gap = Math.max(.047, Math.hypot((second.contact.x - first.contact.x) * aspect, second.contact.y - first.contact.y));
-      const previous = this.pair ?? { x: centerX, y: centerY, gap };
-      const dx = centerX - previous.x, dy = centerY - previous.y;
-      const pan = Math.hypot(dx, dy) >= 2.5 ? aimBlend(time - previousFrame) : 0;
-      const nextGap = .57 * previous.gap + .43 * gap;
-      const zoom = Math.abs(nextGap - previous.gap) > .003 ? clamp(nextGap / previous.gap, .84, 1.18) : 1;
-      this.pair = { x: previous.x + dx * pan, y: previous.y + dy * pan, gap: previous.gap * zoom };
-      return { time, aspect, hands: found, cancel: true, grab: { dx: dx * pan, dy: dy * pan, zoom } };
-    }
-    if (this.waitForRelease) {
-      // Resume with a fresh baseline on reacquisition to avoid a jump across missing frames.
-      this.pair = undefined;
-      if (!held.length && ![...this.tracks.values()].some(track => track.pinched)) this.waitForRelease = false;
-      return { time, aspect, hands: found, cancel: true };
-    }
-    return { time, aspect, hands: found, cancel: gapReset || !found.length };
+    const pair = this.zoom.update(held, time, aspect, screen, [...this.tracks.values()].some(track => track.pinched));
+    return { time, aspect, hands: found, ...pair, cancel: pair.cancel || gapReset || !found.length };
   }
 }
 

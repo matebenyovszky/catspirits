@@ -7,13 +7,11 @@ const stable = (input: RobotPinchInput, start: number, closed: boolean, holding 
 it('requires an open hand to arm, debounces pinch and emits each edge once', () => {
   const input = new RobotPinchInput(); expect(stable(input, 0, true).armed).toBe(false);
   expect(stable(input, 200, false).armed).toBe(true);
-  expect(input.update(handFixture(400, true), 400, false)?.grip).toBeNull();
-  expect(input.update(handFixture(440, false), 440, false)?.grip).toBeNull();
-  for (const t of [480, 520, 560]) expect(input.update(handFixture(t, true), t, false)?.grip).toBeNull();
-  expect(input.update(handFixture(600, true), 600, false)?.grip).toBe('closed');
-  expect(input.update(handFixture(600, true), 620, true)?.grip).toBeNull();
-  for (const t of [640, 680, 720]) expect(input.update(handFixture(t, false), t, true)?.grip).toBeNull();
-  expect(input.update(handFixture(760, false), 760, true)?.grip).toBe('open');
+  expect(input.update(handFixture(400, true), 400, false)?.grip).toBe('closed');
+  expect(input.update(handFixture(400, true), 420, true)?.grip).toBeNull();
+  expect(input.update(handFixture(440, true), 440, true)?.grip).toBeNull();
+  expect(input.update(handFixture(480, false), 480, true)?.grip).toBe('open');
+  expect(input.update(handFixture(520, false), 520, false)?.grip).toBeNull();
 });
 it('never releases on tracking loss, a swapped hand, or open-hand reacquisition while holding', () => {
   const input = new RobotPinchInput(); stable(input, 0, false); stable(input, 200, true);
