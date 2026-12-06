@@ -21,10 +21,17 @@
 - [x] A Galaxisfa kétkezes nagyítása maradjon elérhető. A nagyítás felengedése ne válasszon ki egy célpontot.
 - [x] Egy új játék külön is átvehesse bármelyik gesztust. [Fejlesztői példák](hand-gestures.md)
 
+## Arcade-játékok
+
+- [x] A hét küldetés automatikus irányítással induljon. A kézi felülbírálás és az egér vagy érintés beállítása legyen összecsukható.
+- [x] Jungle Relayben a frissen felismert bot vagy kéz csak új, szándékos akcióval vághasson. Magnet Meadow-ban ugyanez vonatkozzon a terelőimpulzusra.
+- [x] Bridge Foundryban induljon elölről az építéshez szükséges várakozás. Prism Studióban az új eszköz megmozdításáig legyen felemelve az ecset, az elkészült rajz maradjon meg.
+- [x] Orbit Rallyban a futam és a fokozatos kormányzás maradjon folytonos. Glow Ferryben és a Slipstream Gliderben a bot letétele után két tenyérrel lehessen folytatni.
+- [x] A mókusruhás siklócica pályája két tenyér emelésével és döntésével legyen végigrepülhető.
+
 ## Hátralévő kipróbálás és kiterjesztés
 
 - [ ] Fizikai bottal asztali kamerán és iPhone-on próbáljuk ki a híd két szélét, a gyors felvételt, a rövid takarást és a bot letételét. Mérjük meg a váltási időt és a képfrissítést. Az automatikus mód üresjáratban legfeljebb másodpercenként nyolcszor keres botot.
-- [ ] A próba tapasztalataival vezessük át az automatikus módot a többi Arcade-játékba. Jungle Relayben ne keletkezzen vágás, Orbit Rallyban hirtelen dőlés, Bridge Foundryban véletlen építés, Prism Studióban összekötő vonal.
 - [ ] Neon Blade-ben új vágás kezdődjön eszközváltáskor. Neon Popban maradjon meg a második szint kéz–szín párosítása és a matekpályák feladatváltási türelmi ideje.
 - [ ] A Galaxisfa egykezes célzását kapcsoljuk a közös kurzorhoz. A kétkezes forgatás és nagyítás a gesztus végéig a pályáé legyen.
 - [ ] A menükben próbáljuk ki a bottal rámutatást látható visszaszámlálással. A célpont elhagyása szakítsa meg a kiválasztást.

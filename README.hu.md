@@ -2,7 +2,7 @@
 
 **Kamerával vezérelt, aktív mozgásjáték: a tested mozdulataival irányítod Bitet.** Ugorj, hajolj le, és dőlj oldalra öt neonvilágon át a [catspirits.com](https://catspirits.com) játékában! A mozgást a böngésző helyben követi, a kamerakép a gépeden marad. Magyarul, angolul és németül játszható. A kamera mellett billentyűvel és érintéssel is irányíthatod a játékot.
 
-[Motion Arcade – hat játszható küldetés](https://catspirits.com/?game=arcade&lang=hu) · [Standi bemutató és játékötletek](docs/festival-hu.md) · [English README](README.md) · [Mozgás és vezérlés](docs/game.md) · [Neon Blade kardos játék](docs/sword-tracking.md) · [Neon Pop célzós játék](docs/neon-pop.md) · [Cloudflare útmutató](docs/cloudflare.md)
+[Motion Arcade – hét játszható küldetés](https://catspirits.com/?game=arcade&lang=hu) · [Standi bemutató és játékötletek](docs/festival-hu.md) · [English README](README.md) · [Mozgás és vezérlés](docs/game.md) · [Neon Blade kardos játék](docs/sword-tracking.md) · [Neon Pop célzós játék](docs/neon-pop.md) · [Cloudflare útmutató](docs/cloudflare.md)
 
 A repó minden szükséges forrást, függőséget, tesztet és saját buildet tartalmaz. Nem kell hozzá az eredeti avataros alkalmazás, AI-fiók, API-kulcs, backend vagy helyi kamerasegéd.
 
@@ -71,7 +71,7 @@ Kézi módban a közös testkövető a csuklókat figyeli. A váll, könyök és
 
 ### Cyber-elektrós zene és játékhangok
 
-A Cyber Jumper alatt 138 BPM-es synthwave, a Neon Popban 132 BPM-es electro-pop, a Neon Blade-ben 148 BPM-es techno, a Bit Rescue-ban 128 BPM-es arpeggiós téma szól. A hat fesztiválküldetés mindegyikéhez saját kísérőzene készült. A Magnet Meadow győzelmekor Beethoven V. szimfóniájának közkincs nyitómotívumát játssza a szinti. A böngésző minden hangot és effektet helyben szólaltat meg. [A kotta és a feldolgozás forrása](public/licenses/THIRD-PARTY-NOTICES.txt)
+A Cyber Jumper alatt 138 BPM-es synthwave, a Neon Popban 132 BPM-es electro-pop, a Neon Blade-ben 148 BPM-es techno, a Bit Rescue-ban 128 BPM-es arpeggiós téma szól. A hét fesztiválküldetés mindegyikéhez saját kísérőzene készült. A Magnet Meadow győzelmekor Beethoven V. szimfóniájának közkincs nyitómotívumát játssza a szinti. A böngésző minden hangot és effektet helyben szólaltat meg. [A kotta és a feldolgozás forrása](public/licenses/THIRD-PARTY-NOTICES.txt)
 
 A **hangszóróikon** minden játékban megjegyzi a választást. A Cyber Jumperben a zene és az effektek hangereje külön is állítható. A némítás az előre beütemezett hangokat is leállítja.
 

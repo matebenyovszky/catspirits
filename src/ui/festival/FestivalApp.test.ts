@@ -10,7 +10,7 @@ import { FestivalApp } from './FestivalApp';
 const { createGame, wand, hand, roverView } = vi.hoisted(() => ({
   createGame: vi.fn(() => ({
     score: 0, won: false, lost: false, hull: 3, gates: 0, showsOwnAim: false, falls: 0, steps: 0,
-    draw: vi.fn(), update: vi.fn<FestivalGame['update']>(() => null),
+    resetInput: vi.fn(), draw: vi.fn(), update: vi.fn<FestivalGame['update']>(() => null),
   })),
   roverView: { open: vi.fn(), draw: vi.fn(), dispose: vi.fn() },
   wand: {
@@ -103,11 +103,11 @@ afterEach(() => {
 });
 
 describe('festival gallery and camera lifecycle', () => {
-  it('offers six mission links and keeps the untouched gallery idle', () => {
+  it('offers seven mission links and keeps the untouched gallery idle', () => {
     mount();
     const links = [...root.querySelectorAll<HTMLAnchorElement>('.arc-card[href]')];
     expect(links.map(link => new URL(link.href).searchParams.get('mission')).sort())
-      .toEqual(['build', 'ferry', 'herd', 'jungle', 'paint', 'rover']);
+      .toEqual(['build', 'ferry', 'glider', 'herd', 'jungle', 'paint', 'rover']);
     expect(links.every(link => new URL(link.href).searchParams.get('lang') === 'en')).toBe(true);
     expect(callbacks.size).toBe(0);
     expect(wand.start).not.toHaveBeenCalled(); expect(hand.start).not.toHaveBeenCalled();
@@ -123,13 +123,13 @@ describe('festival gallery and camera lifecycle', () => {
     open.click();
     expect(el('[data-demo]').hidden).toBe(false); expect(document.activeElement).toBe(play);
     expect(selected().get('lang')).toBe('de'); expect(selected().get('mission')).toBe('jungle');
-    expect(el('[data-demo-count]').textContent).toBe('1 / 6');
+    expect(el('[data-demo-count]').textContent).toBe('1 / 7');
     el('[data-demo-next]').click();
-    expect(selected().get('mission')).toBe('ferry'); expect(el('[data-demo-count]').textContent).toBe('2 / 6');
+    expect(selected().get('mission')).toBe('ferry'); expect(el('[data-demo-count]').textContent).toBe('2 / 7');
     const clip = currentGame();
     advance(20); expect(clip.update).toHaveBeenCalled(); expect(selected().get('mission')).toBe('ferry');
     advance(225);
-    expect(el('[data-demo-count]').textContent).toBe('3 / 6');
+    expect(el('[data-demo-count]').textContent).toBe('3 / 7');
     const third = el<HTMLAnchorElement>('.arc-card:nth-child(3)');
     expect(play.href).toBe(third.href);
     close.click();
@@ -156,7 +156,7 @@ describe('festival gallery and camera lifecycle', () => {
   });
 
   it('retries a rejected wand start only on request and freezes the clock when tracking goes stale', async () => {
-    mount('jungle');
+    mount('jungle'); mode('wand');
     wand.start.mockRejectedValueOnce(new DOMException('Camera permission denied', 'NotAllowedError'));
     expect(wand.start).not.toHaveBeenCalled();
     start(); await Promise.resolve();
@@ -201,7 +201,7 @@ describe('festival gallery and camera lifecycle', () => {
   });
 
   it('disposes while waiting for permission and ignores later input on the abandoned screen', async () => {
-    mount('build');
+    mount('build'); mode('wand');
     const resolve = pendingWand();
     start(); app!.dispose(); app = undefined;
     resolve(true); await Promise.resolve();
@@ -334,8 +334,10 @@ it('links both Meadow courses and gives the bridge its own fall counter and reco
     .toEqual(['Automatic · wand or hand','Marker wand','Hand tracking','Mouse / touch']);
 });
 
-it.each([1, 2])('automatically hands off at the Meadow edge and keeps course %i running', async level => {
-  mount('herd', level);
+it.each([['herd',1],['herd',2],['jungle',1],['build',1],['paint',1],['rover',1]] as const)(
+  'hands off at the edge without a synthetic action in %s course %i', async (id,level) => {
+  mount(id, level);
+  expect(el<HTMLDetailsElement>('.arc-input-options').open).toBe(false);
   expect(el<HTMLInputElement>('[value=auto]').checked).toBe(true);
   start(); await vi.dynamicImportSettled();
   const game = currentGame(), latest = () => game.update.mock.lastCall?.[1];
@@ -350,11 +352,16 @@ it.each([1, 2])('automatically hands off at the Meadow edge and keeps course %i 
   advance(3, handSample);
   expect(game.update.mock.calls.length).toBe(calls);
   advance(1, wandSample);
-  expect(el('[data-help]').textContent).toContain('Marker wand');
-  advance(8, () => hand.emit?.({frame:handFixture(clock),x:1,y:.3,action:true,overControl:false}));
+  expect(el('[data-board]').dataset.inputSource).toBe('wand');
+  const beforeHandoff=game.update.mock.calls.length;
+  while (el('[data-board]').dataset.inputSource==='wand' && clock<9000) {
+    advance(1, () => hand.emit?.({frame:handFixture(clock),x:1,y:.3,action:true,overControl:false}));
+  }
+  expect(game.update.mock.calls.slice(beforeHandoff).every(([,input])=>!input.action)).toBe(true);
   advance(1, () => hand.emit?.({frame:handFixture(clock),x:1,y:.3,action:false,overControl:false}));
   expect(latest()).toMatchObject({x:1,action:false});
-  expect(el('[data-help]').textContent).toContain('Hand tracking');
+  expect(el('[data-board]').dataset.inputSource).toBe('hand');
+  expect(game.resetInput).toHaveBeenCalled();
   expect(currentGame()).toBe(game);
   el('[data-pause]').click();
   expect(hand.stop).toHaveBeenCalledOnce();
@@ -367,9 +374,9 @@ it('keeps auto hand input usable after wand tracking fails', async () => {
   expect(currentGame().update.mock.lastCall?.[1].x).toBe(.91);
 });
 
-it.each([1,2])('steers Ferry course %i with either two hands or the real wand', async level=>{
-  mount('ferry', level);
-  expect(el('.arc-levels [aria-current=page]').textContent).toBe(level===2?'2. Glow Tunnel':'1. Gates');
+it.each([['ferry',1],['ferry',2],['glider',1]] as const)('steers %s course %i with two hands or the wand', async (id,level)=>{
+  mount(id, level);
+  if(id==='ferry')expect(el('.arc-levels [aria-current=page]').textContent).toBe(level===2?'2. Glow Tunnel':'1. Gates');
   mode('auto'); start(); await vi.dynamicImportSettled();
   const pair=()=>{
     const frame=handFixture(clock);
@@ -382,7 +389,7 @@ it.each([1,2])('steers Ferry course %i with either two hands or the real wand', 
   expect(last()?.x).toBeCloseTo(.5); expect(last()?.y).toBeCloseTo(.4);
   expect(last()?.angle).toBeGreaterThan(.2);
   advance(5,()=>{wandSample();pair();});
-  expect(last()?.x).toBeCloseTo(level===2?.525:.75); expect(last()?.angle).toBe(0);
+  expect(last()?.x).toBeCloseTo(level===2 || id==='glider'?.525:.75); expect(last()?.angle).toBe(0);
   advance(12,pair);
   expect(last()?.angle).toBeGreaterThan(.2);
   expect(last()?.action).toBe(false);

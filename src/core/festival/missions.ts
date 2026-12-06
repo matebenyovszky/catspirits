@@ -557,6 +557,97 @@ export class Herd extends Mission {
     rect(c,'#31545e',W-110,24,82,5);rect(c,'#9ff3d8',W-110,24,82*(1-this.cooldown/2.2),5);
   }
 }
-export function createMission(id:'jungle'|'ferry'|'herd', level=1):FestivalGame {
-  switch(id){case 'jungle':return new Jungle();case 'ferry':return level===2 ? new TunnelFerry() : new Ferry();case 'herd':return new Herd(level===2);}
+/** Gate coordinates in the tube cross-section, relative to level flight. */
+export const flightGates = [
+  [-.52,-.30], [.46,.34], [.16,-.64], [-.61,.26], [.62,-.22],
+  [-.17,.64], [-.59,-.34], [.55,.41], [.05,-.68], [-.62,.35],
+  [.64,-.26], [-.29,-.58], [.36,.58], [-.48,.02], [.14,-.46],
+] as const;
+const gateInterval = 3.2;
+
+class Glider extends Mission {
+  readonly showsOwnAim = true;
+  private x = 0;
+  private y = 0;
+  private bank = 0;
+  private gate = 0;
+  private leg = 0;
+
+  update(dt: number, input: FestivalInput): Cue {
+    dt = this.advance(dt);
+    if (!dt) return null;
+    const turn = clamp(input.angle * 1.65 + (input.x - .5) * 2.8, -1, 1);
+    const altitude = clamp((input.y - .5) * 3.6, -1, 1);
+    this.x = approach(this.x, turn, 1.65, dt);
+    this.y = approach(this.y, altitude, 1.5, dt);
+    this.bank = approach(this.bank, (turn - this.x) * .55 + turn * .28, 1.8, dt);
+    this.leg += dt / gateInterval;
+    if (this.leg < 1) return null;
+    this.leg -= 1;
+    const [gx, gy] = flightGates[this.gate];
+    const error = Math.hypot((this.x - gx) * 275, (this.y - gy) * 155);
+    const passed = error <= this.radius(this.gate) - 13;
+    this.gate++;
+    const cue = passed ? this.reward(error < 25 ? 100 : 65) : this.hurt();
+    this.burst(400 + this.x * 275, 305 + this.y * 155, passed ? '#9dffe5' : '#ff997e');
+    this.won = this.gate === flightGates.length && !this.lost;
+    return cue;
+  }
+
+  private radius(index: number): number { return 94 - index * 1.9; }
+
+  protected paint(c: Ctx): void {
+    const vx = 400 - this.x * 35, vy = 207 - this.y * 18;
+    const scale = (depth: number) => 1 / (1 + depth * 1.12);
+    const px = (x: number, k: number) => vx + (400 + 275 * x - vx) * k;
+    const py = (y: number, k: number) => vy + (305 + 155 * y - vy) * k;
+    const wall = c.createRadialGradient(vx, vy, 0, vx, vy, 550);
+    wall.addColorStop(0,'#1c344b'); wall.addColorStop(.26,'#182539'); wall.addColorStop(1,'#302c50');
+    c.fillStyle = wall; c.fillRect(0,0,W,H);
+    // Longitudinal seams and moving ribs share the same vanishing point as the gates.
+    for (let i=0; i<16; i++) {
+      const a = i * Math.PI / 8;
+      line(c,i%4===0?'#377687':'#38445f',i%4===0?3:1,vx,vy,
+        px(Math.cos(a)*2.1,1.8),py(Math.sin(a)*2.1,1.8));
+    }
+    for (let i=18; i>=0; i--) {
+      const k = scale((i - ((this.gate + this.leg)*2 % 1)) * .45);
+      c.beginPath(); c.ellipse(px(0,k),py(0,k),575*k,325*k,0,0,Math.PI*2);
+      c.strokeStyle = i%3===0 ? '#3d7c88' : '#44516e'; c.lineWidth = Math.max(1,3*k); c.stroke();
+    }
+    for (let i=Math.min(flightGates.length-1,this.gate+4); i>=this.gate; i--) {
+      const k = scale(i-this.gate+1-this.leg), [x,y] = flightGates[i];
+      const gx = px(x,k), gy = py(y,k), r = this.radius(i)*k;
+      const active = i===this.gate;
+      ring(c,gx,gy,r,active?'#317b84':'#547786',Math.max(2,12*k));
+      ring(c,gx,gy,r,active?'#92ffe1':'#9ebacc',Math.max(1,4*k));
+      if (active) {
+        for (let j=0; j<4; j++) {
+          const a=j*Math.PI/2;
+          line(c,'#ffce87',4*k,gx+Math.cos(a)*(r+4*k),gy+Math.sin(a)*(r+4*k),
+            gx+Math.cos(a)*(r+15*k),gy+Math.sin(a)*(r+15*k));
+        }
+      }
+    }
+    c.save(); c.translate(px(this.x,1),py(this.y,1)); c.rotate(this.bank);
+    for (const side of [-1,1]) {
+      c.save(); c.scale(side,1);
+      polygon(c,'#397e98',[5,-9,58,-16,48,3,17,26,8,19]);
+      polygon(c,'#7cf2cb',[6,-12,58,-21,58,-14,12,-2]);
+      line(c,'#8dc1dd',2,14,16,50,-10);
+      block(c,53,-15,11,8,3,mint);
+      c.restore();
+    }
+    block(c,0,16,30,31,6,teal);
+    polygon(c,'#76e3ca',[-5,13,4,13,4,28,-6,38,-13,36,-4,25]);
+    block(c,-2,0,32,28,5,mint);
+    block(c,-14,-24,8,13,4,mint); block(c,9,-24,8,13,4,mint);
+    rect(c,'#278d86',-9,-26,4,10); rect(c,'#278d86',0,-26,4,7);
+    c.restore();
+    progress(c,flightGates.length,this.gate,this.hearts);
+  }
+}
+
+export function createMission(id:'jungle'|'ferry'|'herd'|'glider', level=1):FestivalGame {
+  switch(id){case 'glider':return new Glider();case 'jungle':return new Jungle();case 'ferry':return level===2 ? new TunnelFerry() : new Ferry();case 'herd':return new Herd(level===2);}
 }

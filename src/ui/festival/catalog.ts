@@ -4,19 +4,20 @@ export function say(hu: string, en: string, de: string): string {
   const language = getLanguage();
   return language === 'hu' ? hu : language === 'de' ? de : en;
 }
-export const ids: FestivalId[] = ['jungle','ferry','build','herd','paint','rover'];
+export const ids: FestivalId[] = ['jungle','ferry','build','herd','paint','rover','glider'];
 export function festivalId(value:string|null): FestivalId | undefined {
   return ids.find(id=>id===value);
 }
 export const titles: Record<FestivalId,string> = {
   jungle:'Jungle Relay', ferry:'Glow Ferry', build:'Bridge Foundry',
-  herd:'Magnet Meadow', paint:'Prism Studio', rover:'Orbit Rally',
+  herd:'Magnet Meadow', paint:'Prism Studio', rover:'Orbit Rally', glider:'Slipstream Glider',
 };
 export const accents: Record<FestivalId,string> = {
-  jungle:'#83f7ac', ferry:'#85deff', build:'#ffc277', herd:'#b5f089', paint:'#ee9fff', rover:'#ffaaa2',
+  jungle:'#83f7ac', ferry:'#85deff', build:'#ffc277', herd:'#b5f089', paint:'#ee9fff', rover:'#ffaaa2', glider:'#8ff3dc',
 };
 export function description(id:FestivalId):string {
   switch(id) {
+    case 'glider': return say('Repülj át a fénycsövön Bit mókusruhájában.','Fly through the light tunnel in Bit’s wingsuit.','Fliege in Bits Wingsuit durch die Lichtröhre.');
     case 'jungle': return say('Törj utat Bitnek a neonőserdőben.','Carve a path for Bit through the neon jungle.','Bahne Bit einen Weg durch den Neondschungel.');
     case 'ferry': return say('Egyensúlyozz át egy billegő kis utast a kapukon.','Balance a tiny passenger through the gates.','Balanciere deinen kleinen Passagier durch die Tore.');
     case 'herd': return say('Mágneses pásztorbotoddal vezesd haza a kóbor állatkákat.','Guide stray critters home with a magnetic shepherd’s wand.','Führe die Streuner mit deinem Magnetstab nach Hause.');
@@ -27,7 +28,8 @@ export function description(id:FestivalId):string {
 }
 export function instructions(id:FestivalId,level=1):string {
   switch(id) {
-    case 'jungle': return say('Válts sávot a bot hegyével. A fénylő sávban, a vonalnál vágd át az indát. A piros akadályt kerüld ki.','Steer with the tip. Slash the vine in the glowing lane at the line. Dodge red barricades.','Wechsle mit der Spitze die Spur. Durchtrenne die Ranke auf der Leuchtspur an der Linie. Weiche roten Sperren aus.');
+    case 'glider': return say('Tárd szét a karod. Emeld mindkét kezed az emelkedéshez, engedd le őket a süllyedéshez. Arra kanyarodsz, amelyik oldalt lejjebb tartod. Repülj át a tizenöt karikán, mielőtt harmadszor is elvéted a kaput.', 'Spread your arms. Raise both hands to climb and lower them to descend. Dip one side to bank that way. Fly through fifteen hoops before your third miss.', 'Breite die Arme aus. Hebe beide Hände zum Steigen und senke sie zum Sinken. Senke eine Seite, um dorthin zu lenken. Fliege durch fünfzehn Ringe, bevor du den dritten verfehlst.');
+    case 'jungle': return say('Célozz a sávra. Kézzel csippents, bottal suhints. A fénylő sávban, a vonalnál vágd át az indát. A piros akadályt kerüld ki.','Aim at a lane. Pinch or sweep the wand to slash. Slash the vine in the glowing lane at the line. Dodge red barricades.','Ziele auf eine Spur. Schneide per Pinch oder Stabschwenk. Durchtrenne die Ranke auf der Leuchtspur an der Linie. Weiche roten Sperren aus.');
     case 'ferry': if (level===2) return say('A lámpák előre mutatják a kanyart. Emeld vagy süllyeszd a kompot, és döntsd a járattal párhuzamosra. Három ütközésig juthatsz el a kockás célig.', 'The lights show the bend ahead. Adjust your height and tilt the ferry along the passage. Reach the chequered finish before your third collision.', 'Die Lichter zeigen die nächste Kurve. Passe die Höhe an und neige die Fähre entlang des Gangs. Erreiche das karierte Ziel vor dem dritten Zusammenstoß.');
       return say('Emeld vagy süllyeszd a botot a nyíláshoz. Finom ellendöntéssel tartsd középen az utast. A végén a szűk kapuk fel-le mozognak.','Raise or lower the wand to the opening. Counter-tilt gently to keep the passenger centred. The last narrow gates move up and down.','Hebe oder senke den Stab zur Öffnung. Halte den Passagier mit sanftem Gegenlenken in der Mitte. Die letzten engen Tore bewegen sich auf und ab.');
     case 'herd': if (level===2) return say('Lassan tereld őket a híd közepére, aztán át az arany karámba. A leeső állatok visszakerülnek a partra.',

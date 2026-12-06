@@ -58,6 +58,13 @@ export const FESTIVAL_SCORES = {
     kick: 'x...x...x...x...', snare: '....x.......x...', hats: '..x..xx...x..xx.',
     swing: .06, bassLength: 1.45, cutoff: 2600, answer: [0,4,9,16],
   },
+  glider: {
+    bpm: 130, root: 42, chords: [0,5,9,7], third: 4, lead: 'triangle',
+    bass: [0,-1,-1,7,12,-1,-1,-1,4,-1,7,-1,12,-1,7,-1],
+    melody: [19,-1,16,-1,14,16,19,-1,24,-1,-1,21,19,-1,16,-1],
+    kick: 'x.......x..x....', snare: '....x.......x...', hats: '..x...x...x...xx',
+    swing: .08, bassLength: 1.8, cutoff: 2400, answer: [4,7,12,19],
+  },
   // Fast chase: shifting downbeats and a long ascending lead phrase.
   rover: {
     bpm: 146, root: 39, chords: [0,0,8,7], third: 3, lead: 'sawtooth',

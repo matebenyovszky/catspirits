@@ -98,3 +98,7 @@
 }
 
 .arc-wand-cursor { cursor: none; }
+
+.arc-input-options { margin-block: 12px; }
+.arc-input-options summary { cursor: pointer; color: #b7c9dc; }
+.arc-input-options [data-help]:empty { display: none; }

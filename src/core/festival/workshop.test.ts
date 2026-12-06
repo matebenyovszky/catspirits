@@ -126,3 +126,29 @@ it('renders fresh and changing scenes without a DOM or camera',()=>{
   }
   expect(ctx.fillRect).toHaveBeenCalled();
 });
+
+it('requires a full new bridge dwell after a tool change on the same socket', () => {
+  const game = new Convoy();
+  const socket = bridgeSocket(1,1);
+  const target = input(socket.x,socket.y);
+  hold(game,target,.28);
+  game.resetInput();
+  hold(game,target,.12);
+  expect(game.steps).toBe(0);
+  hold(game,target,.25);
+  expect(game.steps).toBe(1);
+});
+
+it('lifts the brush between tools even for a short jump across the next dot', () => {
+  const game = new PulsePainter();
+  const dock = brushDocks[0], dot = catMotifs[0].dots[0];
+  hold(game,input(dock.x,dock.y),.24);
+  hold(game,input(dot.x-36,dot.y),.12);
+  game.resetInput();
+  hold(game,input(dot.x+36,dot.y),.18);
+  expect(game.stroke).toBe(0);
+  expect(game.brush).toBe(0);
+  // A genuine return stroke can now hit the dot.
+  hold(game,input(dot.x,dot.y),.08);
+  expect(game.stroke).toBe(1);
+});

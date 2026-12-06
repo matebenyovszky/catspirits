@@ -72,6 +72,7 @@ it('measures physical slope in camera aspect units and holds the tilt sign acros
 
 it('uses the mapped playfield point and latches a pinch once across duplicate or late frames',()=>{
   const controls=new FestivalControls();
+  controls.hand(hand(380,true),380); expect(controls.read(381,true)?.action).toBe(false);
   controls.hand(hand(400,true),400);controls.hand(hand(465),465);
   controls.hand(hand(465),470);controls.hand(hand(430),475);
   expect(controls.read(480,true)).toMatchObject({x:.93,y:.44,action:true});
@@ -91,6 +92,13 @@ it('clears a pending pinch over Pause, after switching hands, or after tracking 
   c.hand(hand(670,true),670);c.hand(null,671);
   expect(c.read(672,true)).toBeNull();
   c.hand(hand(NaN),680);expect(c.read(680,true)).toBeNull();
+});
+
+it('accepts a deliberate pinch from the other hand during continuous hand navigation', () => {
+  const c = new FestivalControls();
+  c.hand({...hand(100),frame:{...handFixture(100),handedness:'right'}},100);
+  c.hand({...hand(150,true),frame:{...handFixture(150),handedness:'left'}},150);
+  expect(c.read(151,true)?.action).toBe(true);
 });
 
 it('uses both palms as a mirrored segment and keeps its tilt when the detector swaps hands',()=>{

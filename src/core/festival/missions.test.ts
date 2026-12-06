@@ -1,5 +1,6 @@
+import { handFixture } from '../robot/handFixture';
 import { expect, it } from 'vitest';
-import { createMission, ferryOpening, ferryOpenings, Herd, jungleTrail, tunnelProfile } from './missions';
+import { createMission, flightGates, ferryOpening, ferryOpenings, Herd, jungleTrail, tunnelProfile } from './missions';
 import { FestivalControls } from './controls';
 import type { FestivalGame, FestivalInput } from './types';
 
@@ -166,4 +167,37 @@ it('flies through the full tunnel by following its slope and loses with a level 
   expect(scrapes).toBe(0);
   expect(aligned.won).toBe(true); expect(aligned.score).toBe(1200);
   expect(flat.lost).toBe(true); expect(flat.won).toBe(false);
+});
+
+it('flies the complete tube by banking with two palms and raising or lowering both', () => {
+  const controls = new FestivalControls();
+  const game = createMission('glider');
+  let gate = 0;
+  for (let frame=0;frame<60*52 && !game.won && !game.lost;frame++) {
+    const [x,y] = flightGates[gate];
+    const stamp = frame*1000/60;
+    const midpoint = .5+y/3.6;
+    const delta = Math.tan(x/1.65)*.4*(4/3);
+    const hand = (side:string,px:number,py:number) => ({
+      side,score:1,points:handFixture(stamp,false,px,py+.03).landmarks,
+    });
+    controls.twoHands({...handFixture(stamp),imageAspectRatio:4/3,
+      hands:[hand('Left',.7,midpoint-delta/2),hand('Right',.3,midpoint+delta/2)]},stamp);
+    const cue = game.update(1/60,controls.read(stamp,true)!);
+    expect(cue).not.toBe('wrong');
+    if(cue==='correct')gate++;
+  }
+  expect(game.won).toBe(true);
+  expect(gate).toBe(flightGates.length);
+});
+
+it('ends the glider run after three missed hoops', () => {
+  const game=createMission('glider');
+  let misses=0;
+  for(let i=0;i<60*40 && !game.lost;i++) {
+    if(game.update(1/60,{x:.5,y:.5,angle:0,action:false})==='wrong')misses++;
+  }
+  expect(misses).toBe(3);
+  expect(game.lost).toBe(true);
+  expect(game.won).toBe(false);
 });

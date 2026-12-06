@@ -1,10 +1,10 @@
 # Catspirits a PlayIT-en
 
-A Telekom PlayIT Show 2026. december 5–6-án lesz az MTK Sportparkban. A hat játék olyan standhoz készült, ahol valaki a sorból nézve is összekötheti a játékos mozdulatát a képernyőn történtekkel. [Hivatalos rendezvényoldal](https://playit.hu/) · [Motion Arcade játékok](https://catspirits.com/?game=arcade&lang=hu)
+A Telekom PlayIT Show 2026. december 5–6-án lesz az MTK Sportparkban. Az Arcade olyan standhoz készült, ahol valaki a sorból nézve is összekötheti a játékos mozdulatát a képernyőn történtekkel. [Hivatalos rendezvényoldal](https://playit.hu/) · [Motion Arcade játékok](https://catspirits.com/?game=arcade&lang=hu)
 
 ## Mit adj a látogató kezébe?
 
-A játékválasztó **Standi bemutató** gombja zenével váltogatja a hat játékot. A közös kamera és kézkurzor végig elérhető. Az **Ezt játszom** gomb az éppen futó küldetéshez vezet.
+A játékválasztó **Standi bemutató** gombja zenével váltogatja a hét játékot. A közös kamera és kézkurzor végig elérhető. Az **Ezt játszom** gomb az éppen futó küldetéshez vezet.
 
 Elsőre a **Glow Ferryt** érdemes megmutatni. Tartsd vízszintesen a puha botot, majd billentsd meg épp annyira, hogy a látogató lássa elindulni a kis utast. Add át neki a botot, mielőtt az utas elérné a szélét. Egyetlen ellendöntésből érthetővé válik, hogyan hat a valódi mozdulat a virtuális teherre.
 
@@ -16,6 +16,7 @@ Elsőre a **Glow Ferryt** érdemes megmutatni. Tartsd vízszintesen a puha botot
 | [Bridge Foundry](https://catspirits.com/?game=arcade&mission=build&lang=hu) | A közeledő robot előtt építsd meg a járható híd következő részét. | Az építési sorrenden és a következő útvonal előkészítésén is múlik a konvoj sorsa. | Az ember megváltoztatja a terepet, az automata azon halad tovább. |
 | [Prism Studio](https://catspirits.com/?game=arcade&mission=paint&lang=hu) | Válassz ecsetet, és vezesd végig a világító mintán. | Második próbára simábban, kevesebb kapkodással járhatod be az íveket. | Szerszámválasztás és pályakövetés, mint egy festőrobotnál. |
 | [Orbit Rally](https://catspirits.com/?game=arcade&mission=rover&lang=hu) | A bot döntésével kormányozd a rovert a következő kapuhoz. | A korábban megkezdett, kisebb korrekcióval szebben be lehet állni a kapuba. | Jármű-távvezérlés kameraképről. |
+| [Slipstream Glider](https://catspirits.com/?game=arcade&mission=glider&lang=hu) | Nyújtsd ki mindkét karod, és vezesd át a mókusruhás cicát a karikákon. | Az egyik kéz leengedésével kanyarodhatsz, a két kezed együtt szabályozza a magasságot. | Két mérési pontból számított dőlés és magasság. |
 
 Az Orbit Rally **3D · Követőkamera** gombjával menet közben is beülhetsz a rover mögé. A kapuk és a kormányzás változatlanok, így ugyanaz a feladat két nézetben is kipróbálható. [Orbit Rally 3D](https://catspirits.com/?game=arcade&mission=rover&lang=hu&view=3d)
 
@@ -39,6 +40,6 @@ A főzésből és az etetésből az érzékenyebb szerszámhasználatot vittük 
 
 ## Zene
 
-Mind a hat kör saját, helyben szintetizált zenét kap. A Jungle Relay tört dobritmust, a Glow Ferry lassabb érzetű féltempót, a Magnet Meadow lendülő basszusmenetet használ. A Bridge Foundry szögletes lüktetést, a Prism Studio diszkóritmust, az Orbit Rally gyors üldözési témát kapott. A mély alaphang fölött szóló felső oktáv kis hangszórón is követhetővé teszi a ritmust. A hangszóróikon a zenét és az effektusokat együtt kapcsolja.
+Mind a hét kör saját, helyben szintetizált zenét kap. A Jungle Relay tört dobritmust, a Glow Ferry lassabb érzetű féltempót, a Magnet Meadow lendülő basszusmenetet használ. A Bridge Foundry szögletes lüktetést, a Prism Studio diszkóritmust, az Orbit Rally gyors üldözési témát kapott. A mély alaphang fölött szóló felső oktáv kis hangszórón is követhetővé teszi a ritmust. A hangszóróikon a zenét és az effektusokat együtt kapcsolja.
 
 Ha mind az öt kisállatot beterelted az arany karámba a Magnet Meadow pályáján, a játék Beethoven V. (c-moll) szimfóniájának első nyolc hangjával ünnepel. A két rövid motívum közé lélegzetnyi szünet került. A kitartott hangok alatt két oktávval mélyebben lép be a szintibasszus. Az 1808-as kompozíció közkincs, a játék saját hangszerelésében, közvetlenül a böngészőben szólal meg. [Beethoven kézirata a berlini Állami Könyvtár kiállításán](https://blog.sbb.berlin/diesen-kuss-der-ganzen-welt-beethoven-ausstellung/) · [Az első tétel kottája, 1. oldal](https://www.mutopiaproject.org/ftp/BeethovenLv/O67/Symphony5_1/Symphony5_1-a4.pdf) · [Uniós védelmi idő, 1. cikk](https://eur-lex.europa.eu/eli/dir/2006/116/oj/eng)

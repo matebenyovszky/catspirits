@@ -36,6 +36,7 @@ export class FestivalControls {
   private anchorTime = 0;
   private settled = false;
   private input = neutral();
+  trackVersion = 0;
   handOverControl = false;
 
   reset(): void {
@@ -71,6 +72,7 @@ export class FestivalControls {
     if (media !== undefined && media === this.mediaTime) return;
     const mediaGap = media !== undefined && this.mediaTime !== undefined ? media - this.mediaTime : 0;
     const newTrack = this.source !== 'wand' || stamp - this.last > SWORD_MAX_AGE_MS || mediaGap < 0 || mediaGap > 180;
+    if (newTrack) this.trackVersion++;
     const moved = Math.hypot((tip.x - this.anchor.x) * frame.imageAspectRatio, tip.y - this.anchor.y);
     const age = stamp - this.anchorTime;
     let trigger = false;
@@ -107,13 +109,17 @@ export class FestivalControls {
     if (!Number.isFinite(stamp) || !Number.isFinite(now) || stamp > now + 50 || now - stamp > HAND_POINT_MAX_AGE_MS ||
         !Number.isFinite(aspect) || aspect <= 0) { this.invalidate(); return; }
     this.observed = stamp;
-    if (this.source !== 'hand' || stamp - this.last > HAND_POINT_MAX_AGE_MS ||
-        (this.side && frame.handedness && this.side !== frame.handedness)) this.invalidate();
+    const continuousHand = this.source === 'hand' && stamp - this.last <= HAND_POINT_MAX_AGE_MS;
+    const newTrack = !continuousHand || (!!this.side && !!frame.handedness && this.side !== frame.handedness);
+    if (newTrack) {
+      this.invalidate();
+      this.trackVersion++;
+    }
     const [index, pinky] = [frame.landmarks[5], frame.landmarks[17]];
     this.input = {
       x, y,
       angle: stableSlope((index.x - pinky.x) * aspect, pinky.y - index.y, this.input.angle),
-      action: !overControl && (this.input.action || action),
+      action: continuousHand && !overControl && (this.input.action || action),
     };
     this.handOverControl = overControl;
     this.last = stamp;
@@ -137,6 +143,7 @@ export class FestivalControls {
     // Mirror both palms once. The midpoint and undirected slope survive detector reordering.
     const dx = (a.x - b.x) * aspect, dy = b.y - a.y;
     if (Math.hypot(dx, dy) < .08) { this.invalidate(); return; }
+    if (this.source !== 'pair' || stamp - this.last > HAND_POINT_MAX_AGE_MS) this.trackVersion++;
     this.input = { x: 1 - (a.x + b.x) / 2, y: (a.y + b.y) / 2,
       angle: stableSlope(dx, dy, this.source === 'pair' ? this.input.angle : 0), action: false };
     this.source = 'pair';

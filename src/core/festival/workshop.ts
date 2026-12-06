@@ -158,6 +158,11 @@ export class Convoy extends WorkshopGame {
   private delivered = 0;
   private reserve = 1;
 
+  resetInput(): void {
+    this.charge = 0;
+    this.hover = -1;
+  }
+
   private blocked(column: number, row: number) {
     return column === BRIDGE_COLUMNS - 1 ? row !== this.dock() : bridgeRocks[this.delivered % 3][column] === row;
   }
@@ -304,9 +309,23 @@ export class PulsePainter extends WorkshopGame {
   private last: Point | null = null;
   private readonly paint: {a: Point; b: Point; color: number}[] = [];
   private paintIndex = 0;
+  private liftBrush = false;
+  private landing: Point | null = null;
+  resetInput(): void {
+    this.last = this.landing = null;
+    this.liftBrush = true;
+    this.paletteHover = -1;
+    this.paletteTime = 0;
+  }
   private readonly marks: { from: Point; to: Point; color: number }[] = [];
 
   protected tick(dt: number,input: FestivalInput): Cue {
+    // Put the brush down only after the new tool moves away from its landing point.
+    if (this.liftBrush) {
+      this.landing ??= this.cursor;
+      if (dist(this.landing, this.cursor) < 6 && !input.action) return null;
+      this.liftBrush = false;
+    }
     const phase = input.beatPhase;
     this.beatPhase = phase !== undefined && Number.isFinite(phase) && phase >= 0 && phase < 1
       ? phase : (this.time * FESTIVAL_SCORES.paint.bpm / 60) % 1;
