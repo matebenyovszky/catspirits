@@ -1,0 +1,17 @@
+# A Catspirits irányításának feladatlistája
+
+## Első kör
+
+- [x] A közös menüben az egér vagy érintés és a kézkurzor közül egyszerre egy eszköz jelöljön ki célpontot. A megkezdett csippentést vagy fizikai húzást ugyanaz a forrás zárja le.
+- [x] Bit Rescue-ban másik mutató mozgása, felengedése vagy megszakítása közben maradjon meg az aktív húzás.
+- [x] Cyber Jumperben a sávváltáshoz és ugráshoz használt húzásnak legyen saját kezdőpontja és mutatóazonosítója.
+- [x] Magnet Meadow mindkét pályáján legyen alapértelmezett az automatikus kamerás mód. Három egymást követő, különálló botmérés után a bot vezessen. Rövid takarás után a bot folytathassa a terelést. Az utolsó mérés után 350 ms elteltével egy friss kézminta vegye vissza az irányítást.
+- [x] Forrásváltáskor maradjon meg a pálya, a pont és az idő. A váltás önmagában ne indítson terelőimpulzust. A kézi módválasztás és a korábbi rekordok maradjanak elérhetők.
+
+## Hátralévő kipróbálás és kiterjesztés
+
+- [ ] Fizikai bottal asztali kamerán és iPhone-on próbáljuk ki a híd két szélét, a gyors felvételt, a rövid takarást és a bot letételét. Mérjük meg a váltási időt és a képfrissítést. Az automatikus mód üresjáratban legfeljebb másodpercenként nyolcszor keres botot.
+- [ ] A próba tapasztalataival vezessük át az automatikus módot a többi Arcade-játékba. Jungle Relayben ne keletkezzen vágás, Glow Ferryben és Orbit Rallyban hirtelen dőlés, Bridge Foundryban véletlen építés, Prism Studióban összekötő vonal.
+- [ ] Neon Blade-ben új vágás kezdődjön eszközváltáskor. Neon Popban maradjon meg a második szint kéz–szín párosítása és a matekpályák feladatváltási türelmi ideje.
+- [ ] A Galaxisfa egykezes célzását kapcsoljuk a közös kurzorhoz. A kétkezes forgatás és nagyítás a gesztus végéig a pályáé legyen.
+- [ ] A menükben próbáljuk ki a bottal rámutatást látható visszaszámlálással. A célpont elhagyása szakítsa meg a kiválasztást.

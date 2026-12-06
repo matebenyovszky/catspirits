@@ -13,7 +13,7 @@ export class BladeCamera {
   get running(): boolean { return cameraFeed.running && !!this.tracker?.running; }
   get stats() { return this.tracker?.stats; }
 
-  async start(): Promise<boolean> {
+  async start(idleIntervalMs = 0): Promise<boolean> {
     this.stop();
     const generation = this.generation;
     const ready = await cameraFeed.whenReady();
@@ -23,7 +23,7 @@ export class BladeCamera {
       const measured = this.gate.accept(frame, performance.now());
       cameraFeed.publishSword(measured);
       this.onFrame(measured);
-    });
+    }, true, idleIntervalMs);
     this.releaseInput = cameraFeed.claimInput();
     try {
       tracker.start();

@@ -176,3 +176,19 @@ it('steers with a fresh open hand even if the shoulder and elbow are out of fram
   }
   expect(aim).toHaveBeenCalled();
 });
+
+it('keeps a mouse drag captured across hand hover and unrelated release', () => {
+  click('[data-pointer]');
+  const canvas = root.querySelector('canvas')!;
+  vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 100));
+  const aim = vi.spyOn(RobotSimulation.prototype, 'aim');
+  const send = (type: string, id: number, x: number, buttons: number) => canvas.dispatchEvent(
+    new PointerEvent(type, { bubbles: true, pointerId: id, clientX: x, clientY: 50, buttons }));
+  send('pointerdown', 1, 25, 1);
+  send('pointermove', HAND_POINTER_ID, 75, 0);
+  expect(aim).toHaveBeenLastCalledWith({x:.25,y:.5});
+  send('pointerup', HAND_POINTER_ID, 75, 0);
+  aim.mockClear();
+  send('pointermove', 1, 30, 1);
+  expect(aim).toHaveBeenLastCalledWith({x:.3,y:.5});
+});

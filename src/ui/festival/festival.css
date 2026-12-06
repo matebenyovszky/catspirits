@@ -7,10 +7,10 @@
 .arc-intro p { max-width:320px; line-height:1.6; color:#b6c8d7; margin:0; }
 .arc-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:17px; }
 .arc-card { display:block; overflow:hidden; border-radius:14px; color:inherit; background:#141e30; text-decoration:none; border:1px solid #324054; }
-.arc-card:hover,.arc-card:focus-visible { border-color:var(--accent); outline:2px solid var(--accent); outline-offset:2px; }
+.arc-card:hover:where(html:not([data-hand-cursor]) *),.arc-card:focus-visible { border-color:var(--accent); outline:2px solid var(--accent); outline-offset:2px; }
 .arc-thumb { overflow:hidden; background:#102535; }
 .arc-thumb canvas { display:block; width:100%; aspect-ratio:10 / 7; pointer-events:none; transition: transform .22s ease; }
-@media(prefers-reduced-motion:no-preference) { .arc-card:hover canvas { transform:scale(1.035); } }
+@media(prefers-reduced-motion:no-preference) { .arc-card:hover:where(html:not([data-hand-cursor]) *) canvas { transform:scale(1.035); } }
 .arc-caption { padding:14px 16px 17px; display:grid; grid-template-columns:1fr auto; align-items:center; gap:8px; }
 .arc-caption h2 { margin:0; color:var(--accent); font-size:clamp(19px,2vw,27px); line-height:1.05; letter-spacing:-.04em; }
 .arc-caption span { color:var(--accent); font-size:21px; }
@@ -96,3 +96,5 @@
 @media (min-width: 1000px) {
   .arc-paint .arc-layout { grid-template-columns: minmax(0, 1fr) minmax(200px, 240px); }
 }
+
+.arc-wand-cursor { cursor: none; }

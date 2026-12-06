@@ -103,13 +103,13 @@ export class RobotApp {
       const point = this.view.screenToWorld ? this.view.screenToWorld(x, y) : { x, y }; if (point) this.game.aim(point);
     };
     stage.addEventListener('pointerdown', event => {
-      if (event.target !== this.canvas() || this.phase !== 'playing' || this.source !== 'pointer' || event.button !== 0) return;
+      if (event.target !== this.canvas() || this.phase !== 'playing' || this.source !== 'pointer' || event.button !== 0 || this.pointer !== null) return;
       if (event.isTrusted) this.lastHandHover = null;
       this.mode('manual'); this.pointer = event.pointerId; if(event.isTrusted)this.canvas().setPointerCapture?.(event.pointerId); aim(event); this.canvas().focus();
     }, { signal });
     stage.addEventListener('pointermove', event => {
       const hand = event.pointerId === HAND_POINTER_ID && !event.isTrusted;
-      if (event.target !== this.canvas()) return;
+      if (event.target !== this.canvas() || (this.pointer !== null && event.pointerId !== this.pointer)) return;
       if (hand) {
         const rect = this.canvas().getBoundingClientRect();
         if (event.clientX < rect.left || event.clientX >= rect.right || event.clientY < rect.top || event.clientY >= rect.bottom) {
@@ -127,8 +127,13 @@ export class RobotApp {
     stage.addEventListener('pointerout', event => {
       if (event.pointerId === HAND_POINTER_ID && this.lastHandHover !== null) this.lastHandHover = -Infinity;
     }, { signal });
-    stage.addEventListener('pointerup', () => { this.pointer = null; }, { signal });
-    stage.addEventListener('pointercancel', () => { this.pointer = null; this.game.stop(); }, { signal });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+      stage.addEventListener(type, event => {
+        if (event.pointerId !== this.pointer) return;
+        this.pointer = null;
+        if (type !== 'pointerup') this.game.stop();
+      }, { signal });
+    }
     window.addEventListener('keydown', event => {
       if (event.target instanceof HTMLSelectElement || event.target instanceof HTMLButtonElement || event.target instanceof HTMLAnchorElement || this.phase !== 'playing') return;
       const key = event.key.toLowerCase();

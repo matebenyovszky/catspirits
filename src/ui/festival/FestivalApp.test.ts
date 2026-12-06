@@ -181,7 +181,7 @@ describe('festival gallery and camera lifecycle', () => {
   });
 
   it('ignores an old camera promise and its late frames after switching input during startup', async () => {
-    mount('herd');
+    mount('herd'); mode('wand');
     const resolve = pendingWand();
     start(); start();
     expect(wand.start).toHaveBeenCalledOnce(); expect(callbacks.size).toBe(0);
@@ -331,5 +331,38 @@ it('links both Meadow courses and gives the bridge its own fall counter and reco
   expect(el('[data-falls]').textContent).toBe('0');
   expect(el('[data-best]').textContent).toBe('0');
   expect([...root.querySelectorAll('[name=arc-mode]')].map(radio => radio.parentElement?.textContent?.trim()))
-    .toEqual(['Marker wand','Hand tracking','Mouse / touch']);
+    .toEqual(['Automatic · wand or hand','Marker wand','Hand tracking','Mouse / touch']);
+});
+
+it.each([1, 2])('automatically hands off at the Meadow edge and keeps course %i running', async level => {
+  mount('herd', level);
+  expect(el<HTMLInputElement>('[value=auto]').checked).toBe(true);
+  start(); await vi.dynamicImportSettled();
+  const game = currentGame(), latest = () => game.update.mock.lastCall?.[1];
+  advance(50, handSample);
+  expect(latest()).toMatchObject({x:.91,action:false});
+  advance(2, () => { wandSample(); handSample(); });
+  expect(latest()?.x).toBe(.91);
+  advance(1, () => { wandSample(); handSample(); });
+  expect(latest()).toMatchObject({x:.75,action:false});
+  advance(2, () => { wand.emit?.(null); handSample(); });
+  const calls = game.update.mock.calls.length;
+  advance(3, handSample);
+  expect(game.update.mock.calls.length).toBe(calls);
+  advance(1, wandSample);
+  expect(el('[data-help]').textContent).toContain('Marker wand');
+  advance(8, () => hand.emit?.({frame:handFixture(clock),x:1,y:.3,action:true,overControl:false}));
+  advance(1, () => hand.emit?.({frame:handFixture(clock),x:1,y:.3,action:false,overControl:false}));
+  expect(latest()).toMatchObject({x:1,action:false});
+  expect(el('[data-help]').textContent).toContain('Hand tracking');
+  expect(currentGame()).toBe(game);
+  el('[data-pause]').click();
+  expect(hand.stop).toHaveBeenCalledOnce();
+  expect(wand.stop).toHaveBeenCalledOnce();
+});
+
+it('keeps auto hand input usable after wand tracking fails', async () => {
+  mount('herd'); wand.start.mockRejectedValueOnce(new Error('unsupported')); wand.running=false;
+  start(); await vi.dynamicImportSettled(); advance(48, handSample);
+  expect(currentGame().update.mock.lastCall?.[1].x).toBe(.91);
 });

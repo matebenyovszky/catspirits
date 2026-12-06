@@ -169,3 +169,15 @@ describe('standalone multilingual interface', () => {
     click('[data-worlds]'); expect(text('.world-list')).toContain('Csillagkikötő');
   });
 });
+
+it('finishes a swipe with its original pointer when another hand presses', async () => {
+  const { JumperSimulation } = await import('../../core/jumper/JumperSimulation');
+  const move = vi.spyOn(JumperSimulation.prototype, 'move'), jump = vi.spyOn(JumperSimulation.prototype, 'jump');
+  new JumperApp(root); chooseKeys(); click('[data-play]'); await settle();
+  const canvas = root.querySelector('canvas')!;
+  const send = (type: string, id: number, x: number) => canvas.dispatchEvent(
+    new PointerEvent(type, { bubbles:true, pointerId:id, clientX:x, clientY:80 }));
+  send('pointerdown', 1, 20); send('pointerdown', 197, 110); send('pointerup', 1, 120);
+  expect(move).toHaveBeenCalledWith(1);
+  expect(jump).not.toHaveBeenCalled();
+});

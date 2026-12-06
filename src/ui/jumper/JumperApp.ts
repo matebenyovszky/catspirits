@@ -36,8 +36,7 @@ export class JumperApp {
   private starting = false;
   private destroyed = false;
   private abort = new AbortController();
-  private swipeX = 0;
-  private swipeY = 0;
+  private swipe?: { id: number; x: number; y: number };
   private contextLost = false;
   private previewSignature = '';
   private cameraResponse: 'quick' | 'steady' = 'quick';
@@ -125,10 +124,20 @@ export class JumperApp {
     }
     this.bindDuckButton();
     const canvas=this.el('canvas');
-    canvas.addEventListener('pointerdown',event=>{this.swipeX=event.clientX;this.swipeY=event.clientY;},{signal:this.abort.signal});
+    canvas.addEventListener('pointerdown',event=>{
+      if(this.swipe || this.simulation.phase!=='running' || event.button!==0)return;
+      this.swipe={id:event.pointerId,x:event.clientX,y:event.clientY};
+      if(event.isTrusted)canvas.setPointerCapture?.(event.pointerId);
+    },{signal:this.abort.signal});
+    for(const type of ['pointercancel','lostpointercapture'] as const)canvas.addEventListener(type,event=>{
+      if(this.swipe?.id===event.pointerId)this.swipe=undefined;
+    },{signal:this.abort.signal});
     canvas.addEventListener('pointerup',event=>{
-      if(this.modalName || this.cameraSetup)return;
-      const dx=event.clientX-this.swipeX,dy=event.clientY-this.swipeY;
+      const swipe=this.swipe;
+      if(!swipe || swipe.id!==event.pointerId)return;
+      this.swipe=undefined;
+      if(this.modalName || this.cameraSetup || this.simulation.phase!=='running')return;
+      const dx=event.clientX-swipe.x,dy=event.clientY-swipe.y;
       if(Math.abs(dx)>35 && Math.abs(dx)>Math.abs(dy))this.simulation.move(Math.sign(dx));
       else if(dy>35)this.simulation.duck();else this.simulation.jump();
     },{signal:this.abort.signal});
@@ -349,6 +358,7 @@ export class JumperApp {
   }
 
   private syncPhase():void {
+    this.swipe=undefined;
     const phase=this.simulation.phase,playing=phase!=='ready';
     this.camera.setGameplayActive(this.mode === 'camera' && phase === 'running');
     if(phase!=='running')this.releaseDuckControls();

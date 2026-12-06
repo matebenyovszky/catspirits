@@ -7,12 +7,14 @@ import { onTrackingLinesChange, setTrackingLinesEnabled, trackingLinesEnabled } 
 import { HAND_POINT_MAX_AGE_MS } from './HandGesture';
 import { HandCursorGestures } from './HandCursorGestures';
 import { HandPointer } from './HandPointer';
+import { CursorOwnership } from './CursorOwnership';
 import './hand.css';
 
 export type PlayfieldHandSample = { x: number; y: number; action: boolean; overControl: boolean; frame: PoseFrame };
 type HandPlayfield = {
   board: HTMLCanvasElement;
   pause: HTMLButtonElement;
+  acceptsHand?: () => boolean;
   receive: (sample: PlayfieldHandSample | null) => void;
 };
 
@@ -42,6 +44,7 @@ export class HandNavigation {
   private held = false;
   private menuWasHit = false;
   private point?: { x: number; y: number };
+  private ownership = new CursorOwnership();
   private playfield?: HandPlayfield;
 
   constructor(private readonly root: HTMLElement) {
@@ -69,6 +72,21 @@ export class HandNavigation {
     this.access.append(prompt);
 
     const signal = this.abort.signal;
+    const capture = { signal, capture: true };
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const) {
+      window.addEventListener(type, event => {
+        if (!event.isTrusted) return;
+        const decision = this.ownership.physical(event, this.pointer.pressed, performance.now());
+        if (decision === 'block') { event.preventDefault(); event.stopImmediatePropagation(); }
+        if (decision === 'take') this.yieldCursor();
+      }, capture);
+    }
+    window.addEventListener('click', event => {
+      if (event.isTrusted && this.ownership.blocksClick(event.detail)) {
+        event.preventDefault(); event.stopImmediatePropagation();
+      }
+    }, capture);
+    window.addEventListener('blur', () => { this.ownership = new CursorOwnership(); this.cancel(); }, { signal });
     this.lines.addEventListener('click', () => setTrackingLinesEnabled(!trackingLinesEnabled()), { signal });
     this.access.addEventListener('keydown', event => event.stopPropagation(), { signal });
     this.retry.addEventListener('click', () => {
@@ -187,6 +205,7 @@ export class HandNavigation {
   private frame(frame: PoseFrame): boolean {
     if (!cameraFeed.running) return false;
     const field = this.playfield;
+    if (field?.acceptsHand && !field.acceptsHand() && !this.pointer.pressed) { this.cancel(); return true; }
     const bounds = field?.board.getBoundingClientRect();
     if (field && (!bounds?.width || !bounds.height)) { this.cancel(); return true; }
     // Include the pause strip in the same projection as the board.
@@ -200,6 +219,9 @@ export class HandNavigation {
     });
     if (!selected) { this.cancel(); return !!field; }
     const { point: sample, switched } = selected;
+    if (switched) this.ownership.forgetHand();
+    const handControlsUI = this.ownership.hand(sample.x, sample.y, sample.edge === 'down', performance.now());
+    if (!handControlsUI && !field) return false;
     if (switched) {
       this.pointer.leave();
       this.held = this.menuWasHit = false;
@@ -213,10 +235,10 @@ export class HandNavigation {
     const { x, y } = this.point;
     const pressed = this.pointer.pressed;
     // Inside a captured playfield only the pause control is a DOM target.
-    const hit = this.pointer.move(x, y, !game, field?.pause);
+    const hit = handControlsUI && this.pointer.move(x, y, !game, field?.pause);
     this.cursor.classList.toggle('target', hit);
     if (this.held && !sample.held && sample.edge !== 'up') this.pointer.cancel();
-    if (sample.edge === 'down' && (!game || (hit && (field || switched || this.menuWasHit)))) this.pointer.down();
+    if (handControlsUI && sample.edge === 'down' && (!game || (hit && (field || switched || this.menuWasHit)))) this.pointer.down();
     if (sample.edge === 'up') this.pointer.up();
     // A click may synchronously start a camera game and transfer input.
     if (game !== cameraFeed.gameOwnsInput || field !== this.playfield) return true;
@@ -224,6 +246,7 @@ export class HandNavigation {
     // marker without giving up hover or pinch events from the hand cursor.
     const menuOwnsInput = game && (hit || pressed);
     this.cursor.hidden = game ? !menuOwnsInput : this.pointer.usesGameCursor;
+    document.documentElement.toggleAttribute('data-hand-cursor', handControlsUI && (!game || menuOwnsInput || !!field));
     if (!this.cursor.hidden) {
       this.cursor.style.transform = `translate3d(${x}px,${y}px,0)`;
     }
@@ -263,15 +286,22 @@ export class HandNavigation {
     this.raf = requestAnimationFrame(run);
   }
 
-  private cancel(): void {
+  private yieldCursor(): void {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
     this.pointer.leave();
+    this.cursor.hidden = true;
+    this.point = undefined;
+    this.menuWasHit = false;
+    this.edgeDirection = 0;
+    document.documentElement.removeAttribute('data-hand-cursor');
+  }
+
+  private cancel(): void {
+    this.yieldCursor();
+    this.ownership.forgetHand();
     this.gesture.reset();
     this.held = this.menuWasHit = false;
-    this.point = undefined;
-    this.cursor.hidden = true;
-    this.edgeDirection = 0;
     this.playfield?.receive(null);
   }
 

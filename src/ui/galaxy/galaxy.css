@@ -70,7 +70,7 @@
   border: 1px dashed color-mix(in srgb, var(--target) 29%, transparent);
   pointer-events: none;
 }
-.galaxy-target:is(:hover, :focus-visible, .hand-hover) {
+.galaxy-target:is(:hover:where(html:not([data-hand-cursor]) *), :focus-visible, .hand-hover) {
   border-color: var(--target); outline-color: var(--target);
   background: color-mix(in srgb, var(--target) 12%, transparent);
   box-shadow: 0 0 18px color-mix(in srgb, var(--target) 42%, transparent);
@@ -89,7 +89,7 @@
 .galaxy-view-controls button, .galaxy-branch-controls button { width: 43px; min-height: 41px; padding: 3px; font-size: 22px; line-height: 1; }
 .galaxy-branch-controls button { width: 57px; }
 .galaxy-stage button.is-aimed { outline: 2px solid #adffe5; outline-offset: 2px; box-shadow: 0 0 14px #81ffdbac; }
-.galaxy-view-controls button:not(:disabled):hover, .galaxy-branch-controls button:not(:disabled):hover, .galaxy-input button:not(:disabled):hover {
+.galaxy-view-controls button:not(:disabled):hover:where(html:not([data-hand-cursor]) *), .galaxy-branch-controls button:not(:disabled):hover:where(html:not([data-hand-cursor]) *), .galaxy-input button:not(:disabled):hover:where(html:not([data-hand-cursor]) *) {
   color: #f0ffff; border-color: #91eedfa1; background: #173c4b;
 }
 .galaxy-dots { z-index: 2; }
@@ -147,7 +147,7 @@
   font-size: 13px; font-weight: 800;
 }
 .galaxy-primary:disabled { border: 1px solid #91c1d938; color: #92a9b9; background: #132c36; }
-.galaxy-primary:not(:disabled):hover { background: #d2ffef; }
+.galaxy-primary:not(:disabled):hover:where(html:not([data-hand-cursor]) *) { background: #d2ffef; }
 .galaxy-help summary { cursor: pointer; font-size: 13px; font-weight: 700; color: #bed9e5; }
 .galaxy-help p { margin-top: 11px; }
 

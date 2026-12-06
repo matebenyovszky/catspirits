@@ -21,12 +21,13 @@ export class CameraSwordTracker {
   private sentAt = 0;
   private sentMediaTimeMs: number | undefined;
   private startedAt = 0;
+  private lastDetection = -Infinity;
   private frames = 0;
   private directFrames = true;
   private nativePixels = true;
   stats: SwordTrackerStats = { fps: 0, processingMs: 0, roundTripMs: 0, readbackMs: 0, transport: '', search: '', scannedPixels: 0, message: 'Kard kikapcsolva', backend: '' };
 
-  constructor(private video: HTMLVideoElement, private onFrame: (frame: SwordFrame | null) => void, private preferVideoFrame = true) {}
+  constructor(private video: HTMLVideoElement, private onFrame: (frame: SwordFrame | null) => void, private preferVideoFrame = true, private readonly idleIntervalMs = 0) {}
   get running(): boolean { return this.worker !== null; }
 
   /** Auto prefers supported NV12/BGRA; false is an explicit RGBA A/B path.
@@ -35,6 +36,7 @@ export class CameraSwordTracker {
 
   start(): void {
     this.stop();
+    this.lastDetection = this.sentAt = -Infinity;
     this.directFrames = this.preferVideoFrame && typeof VideoFrame !== 'undefined';
     const generation = this.generation;
     this.callbackFrames = typeof this.video.requestVideoFrameCallback === "function";
@@ -51,6 +53,7 @@ export class CameraSwordTracker {
         if (result.transport === 'videoframe-fallback') this.directFrames = false;
         const age = now - result.timestampMs;
         if (result.frame) result.frame.mediaTimeMs = this.sentMediaTimeMs;
+        if (result.frame && age <= SWORD_MAX_AGE_MS) this.lastDetection = now;
         this.onFrame(age <= SWORD_MAX_AGE_MS ? result.frame : null);
         this.frames++;
         if (now - this.startedAt >= 1000) { this.stats.fps = this.frames * 1000 / (now - this.startedAt); this.frames = 0; this.startedAt = now; }
@@ -99,6 +102,7 @@ export class CameraSwordTracker {
   private capture(): void {
     const worker = this.worker, now = performance.now(), key = this.callbackFrames ? this.decodedSerial : videoFrameKey(this.video);
     if (!worker || this.busy || this.video.readyState < 2 || !this.video.videoWidth || key === this.lastKey) return;
+    if (now - this.lastDetection > 350 && now - this.sentAt < this.idleIntervalMs) return;
     this.lastKey = key; this.busy = true; this.sentAt = now;
     // A distinct decoded callback confirms a new image. Safari can still
     // repeat mediaTime for those images; let consumers use capture time then.

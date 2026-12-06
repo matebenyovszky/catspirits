@@ -76,3 +76,5 @@ body:has(.galaxy-dots span:not([hidden])) .hand-cursor:not(.target) { visibility
   }
   #jumper :is(.blade-menu, .arc-gallery, .arc-room, .galaxy-page) { padding-bottom: var(--camera-preview-space); }
 }
+
+html[data-hand-cursor], html[data-hand-cursor] * { cursor: none !important; }

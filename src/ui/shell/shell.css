@@ -66,7 +66,7 @@
   background: #1e404a;
   box-shadow: inset 0 -2px #65ecc4;
 }
-.shell-games a:hover { background: #26324c; }
+.shell-games a:hover:where(html:not([data-hand-cursor]) *) { background: #26324c; }
 .shell-tools { display: flex; align-items: center; justify-content: flex-end; gap: 9px; }
 .shell-header .shell-language, .shell-header .shell-sound {
   font: 700 12px/1.2 system-ui, sans-serif;
@@ -84,7 +84,7 @@
   width: 36px; height: 36px; padding: 0;
   border: 1px solid #89a6d16b; border-radius: 7px; background: #151f37; color: #dcefff;
 }
-.shell-fullscreen:not(:disabled):hover { color: #a5ffe5; border-color: #76d6c6; background: #1d354c; }
+.shell-fullscreen:not(:disabled):hover:where(html:not([data-hand-cursor]) *) { color: #a5ffe5; border-color: #76d6c6; background: #1d354c; }
 .shell-fullscreen:disabled { opacity: .45; }
 .shell-fullscreen svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .shell-fullscreen:not([data-exit-fullscreen]) .fullscreen-exit, .shell-fullscreen[data-exit-fullscreen] .fullscreen-enter { display: none; }
