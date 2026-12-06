@@ -1,4 +1,5 @@
 import { clipBlade, swordToScreen, SWORD_MAX_AGE_MS, validSword, type SwordFrame } from '../tracking/sword/types';
+import type { PoseFrame } from '../tracking/types';
 import { HAND_POINT_MAX_AGE_MS } from '../../ui/hand/HandGesture';
 import type { PlayfieldHandSample } from '../../ui/hand/HandNavigation';
 import type { FestivalInput } from './types';
@@ -25,7 +26,7 @@ function stableSlope(dx: number, dy: number, previous: number): number {
 
 /** Actions are latched between camera and display frames and consumed exactly once. */
 export class FestivalControls {
-  private source: 'hand' | 'wand' | null = null;
+  private source: 'hand' | 'wand' | 'pair' | null = null;
   private observed = -Infinity;
   private last = -Infinity;
   private mediaTime: number | undefined;
@@ -52,7 +53,7 @@ export class FestivalControls {
     this.handOverControl = false;
   }
 
-  sword(frame: SwordFrame | null, now: number, dwell: boolean): void {
+  sword(frame: SwordFrame | null, now: number, dwell: boolean, aim: 'tip' | 'center' = 'tip'): void {
     if (!frame) { this.invalidate(); return; }
     const stamp = frame.timestampMs;
     if (Number.isFinite(stamp) && stamp <= this.observed) return;
@@ -87,7 +88,9 @@ export class FestivalControls {
     }
     if (trigger) this.lastAction = stamp;
     this.input = {
-      x: tip.x, y: tip.y, angle: stableSlope(dx, dy, newTrack ? 0 : this.input.angle),
+      x: aim === 'center' ? (base.x + tip.x) / 2 : tip.x,
+      y: aim === 'center' ? (base.y + tip.y) / 2 : tip.y,
+      angle: stableSlope(dx, dy, newTrack ? 0 : this.input.angle),
       action: (!newTrack && this.input.action) || trigger,
     };
     this.last = stamp;
@@ -116,6 +119,29 @@ export class FestivalControls {
     this.last = stamp;
     this.side = frame.handedness;
     this.source = 'hand';
+  }
+
+  twoHands(frame: PoseFrame | null, now: number): void {
+    if (!frame) { this.invalidate(); return; }
+    const stamp = frame.handTimestampMs ?? frame.timestampMs;
+    if (stamp <= this.observed) return;
+    const hands = frame.hands, aspect = frame.imageAspectRatio;
+    if (!Number.isFinite(stamp) || !Number.isFinite(now) || stamp > now + 50 || now - stamp > HAND_POINT_MAX_AGE_MS ||
+        !aspect || !Number.isFinite(aspect) || aspect <= 0) { this.invalidate(); return; }
+    this.observed = stamp;
+    if (hands?.length !== 2) { this.invalidate(); return; }
+    const a = hands[0].points[9], b = hands[1].points[9];
+    if (!a || !b || ![a.x, a.y, b.x, b.y].every(n => Number.isFinite(n) && n >= 0 && n <= 1)) {
+      this.invalidate(); return;
+    }
+    // Mirror both palms once. The midpoint and undirected slope survive detector reordering.
+    const dx = (a.x - b.x) * aspect, dy = b.y - a.y;
+    if (Math.hypot(dx, dy) < .08) { this.invalidate(); return; }
+    this.input = { x: 1 - (a.x + b.x) / 2, y: (a.y + b.y) / 2,
+      angle: stableSlope(dx, dy, this.source === 'pair' ? this.input.angle : 0), action: false };
+    this.source = 'pair';
+    this.handOverControl = false;
+    this.last = stamp;
   }
 
   pointer(x: number, y: number, angle: number, action = false): void {

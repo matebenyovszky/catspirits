@@ -317,6 +317,112 @@ class Ferry extends Mission {
   }
 }
 
+const tunnelLength = 6720;
+const tunnelSpeed = 112;
+const deckHalf = 86;
+const ferryScreenX = 230;
+
+/** World coordinates in canvas pixels. The walls, clearance and guide share this profile. */
+export function tunnelProfile(distance: number) {
+  const phase = Math.max(0, distance - 160);
+  const entry = clamp(phase / 520, 0, 1);
+  const depth = clamp(distance / tunnelLength, 0, 1);
+  return {
+    center: H * .51 + entry * (80 * Math.sin(phase / 115) + 35 * Math.sin(phase / 211)),
+    radius: 99 - 53 * Math.min(1, depth * 1.65) - 7 * entry * Math.sin(phase / 310) ** 2,
+  };
+}
+
+class TunnelFerry extends Mission {
+  readonly showsOwnAim = true;
+  private distance = 0;
+  private y = tunnelProfile(0).center;
+  private tilt = 0;
+  private recovery = 0;
+
+  update(dt: number, input: FestivalInput): Cue {
+    dt = this.advance(dt);
+    if (!dt) return null;
+    this.distance = Math.min(tunnelLength, this.distance + tunnelSpeed * dt);
+    this.y = approach(this.y, clamp(input.y, .16, .86) * H, 325, dt);
+    this.tilt = approach(this.tilt, clamp(input.angle, -.94, .94), 3.8, dt);
+    this.recovery = Math.max(0, this.recovery - dt);
+
+    const cosine = Math.cos(this.tilt), sine = Math.sin(this.tilt);
+    if (!this.recovery) {
+      // The centre can fit while an end hits the roof. Check along the whole hull.
+      for (let offset = -deckHalf; offset <= deckHalf; offset += deckHalf / 4) {
+        const x = offset * cosine, y = this.y + offset * sine;
+        const wall = tunnelProfile(this.distance + x);
+        if (Math.abs(y - wall.center) + 7 > wall.radius) {
+          this.burst(ferryScreenX + x, y, '#ff997e');
+          this.recovery = 1.5;
+          return this.hurt();
+        }
+      }
+    }
+    const section = Math.floor(this.distance / (tunnelLength / 12));
+    this.won = this.distance >= tunnelLength;
+    if (section * 100 > this.score) return this.reward(100);
+    return null;
+  }
+
+  protected paint(c: Ctx): void {
+    const origin = this.distance - ferryScreenX;
+    const glow = c.createLinearGradient(0, 0, 0, H);
+    glow.addColorStop(0, '#14243b'); glow.addColorStop(.55, '#204656'); glow.addColorStop(1, '#222639');
+    c.fillStyle = glow; c.fillRect(0, 0, W, H);
+    const roof: number[] = [], floor: number[] = [];
+    for (let x = -12; x <= W + 12; x += 8) {
+      const wall = tunnelProfile(origin + x);
+      roof.push(x, wall.center - wall.radius);
+      floor.push(x, wall.center + wall.radius);
+    }
+    polygon(c, '#282944', [-12, 0, ...roof, W+12, 0]);
+    polygon(c, '#182c39', [-12, H, ...floor, W+12, H]);
+    for (const [edge, color, direction] of [[roof, '#d6a1e7', -1], [floor, '#72ead2', 1]] as const) {
+      for (const inset of [20, 0]) {
+        c.beginPath(); c.moveTo(edge[0], edge[1] + inset * direction);
+        for (let i=2; i<edge.length; i+=2) c.lineTo(edge[i], edge[i+1] + inset * direction);
+        c.strokeStyle = inset ? '#465065' : color; c.lineWidth = inset ? 7 : 3; c.stroke();
+      }
+    }
+    // Guide lights ahead show the height and slope of the next bend.
+    for (let station = Math.ceil(origin / 54) * 54; station < origin + W; station += 54) {
+      const x = station - origin, wall = tunnelProfile(station);
+      if (station >= tunnelLength) continue;
+      line(c, '#82c7bc', 2, x-6, tunnelProfile(station-6).center, x+6, tunnelProfile(station+6).center);
+      if (station % 162 === 0) {
+        block(c, x, wall.center-wall.radius-7, 17, 7, 5, violet);
+        block(c, x, wall.center+wall.radius+13, 17, 7, 5, teal);
+        // Faceted minerals grow into the stone and leave the passage outline readable.
+        const lower = wall.center + wall.radius + 22;
+        const upper = wall.center - wall.radius - 25;
+        polygon(c, '#38576b', [x-2,lower, x+14,lower+22, x+6,lower+39, x-6,lower+20]);
+        polygon(c, '#59868a', [x-2,lower, x+3,lower+20, x+6,lower+39, x-6,lower+20]);
+        polygon(c, '#665379', [x-39,upper, x-53,upper-12, x-49,upper-31, x-35,upper-19]);
+
+      }
+    }
+    const exitX = tunnelLength - origin;
+    if (exitX < W) {
+      const wall = tunnelProfile(tunnelLength);
+      for (let i=0; i<8; i++) {
+        const top = wall.center-wall.radius+i*wall.radius/4;
+        rect(c, i%2 ? '#f5d992' : '#354353', exitX, top, 7, wall.radius/4);
+        rect(c, i%2 ? '#354353' : '#f5d992', exitX+7, top, 7, wall.radius/4);
+      }
+    }
+    c.save(); c.translate(ferryScreenX, this.y); c.rotate(this.tilt);
+    rect(c, this.recovery ? '#c87a76' : '#378e92', -deckHalf, -5, deckHalf*2, 11);
+    line(c, '#aeffe6', 3, -deckHalf, -5, deckHalf, -5);
+    for (const x of [-deckHalf, deckHalf]) ring(c, x, 0, 5, '#ffc986', 3);
+    pet(c, 0, -4, 23, mint);
+    c.restore();
+    progress(c, 12, Math.floor(this.distance / (tunnelLength / 12)), this.hearts);
+  }
+}
+
 type Stray = { x:number; y:number; vx:number; vy:number; saved:boolean; coat:Paint; fall:number; spawnX:number; spawnY:number };
 const penspot={x:.842,y:.44};
 const ponds=[{x:.47,y:.29,rx:.092,ry:.16},{x:.53,y:.706,rx:.091,ry:.14}];
@@ -452,5 +558,5 @@ export class Herd extends Mission {
   }
 }
 export function createMission(id:'jungle'|'ferry'|'herd', level=1):FestivalGame {
-  switch(id){case 'jungle':return new Jungle();case 'ferry':return new Ferry();case 'herd':return new Herd(level===2);}
+  switch(id){case 'jungle':return new Jungle();case 'ferry':return level===2 ? new TunnelFerry() : new Ferry();case 'herd':return new Herd(level===2);}
 }

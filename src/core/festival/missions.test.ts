@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createMission, ferryOpening, ferryOpenings, Herd, jungleTrail } from './missions';
+import { createMission, ferryOpening, ferryOpenings, Herd, jungleTrail, tunnelProfile } from './missions';
 import { FestivalControls } from './controls';
 import type { FestivalGame, FestivalInput } from './types';
 
@@ -148,4 +148,22 @@ it('counts a fall at the ravine, returns the strays to shore and still allows a 
     }
   }
   expect(herd.won).toBe(true);
+});
+
+it('flies through the full tunnel by following its slope and loses with a level deck at the same height',()=>{
+  const aligned = createMission('ferry',2), flat = createMission('ferry',2);
+  let scrapes = 0, tiltedLeft=false, tiltedRight=false;
+  for(let i=1;i<=3700 && !aligned.won;i++) {
+    const distance = i * 112 / 60;
+    const left=tunnelProfile(distance-72).center, right=tunnelProfile(distance+72).center;
+    const y=(left+right)/(2*560), angle=Math.atan((right-left)/144);
+    if(angle<-.4)tiltedLeft=true;
+    if(angle>.4)tiltedRight=true;
+    if(aligned.update(1/60,{x:.5,y,angle,action:false})==='wrong')scrapes++;
+    flat.update(1/60,{x:.5,y,angle:0,action:false});
+  }
+  expect(tiltedLeft && tiltedRight).toBe(true);
+  expect(scrapes).toBe(0);
+  expect(aligned.won).toBe(true); expect(aligned.score).toBe(1200);
+  expect(flat.lost).toBe(true); expect(flat.won).toBe(false);
 });

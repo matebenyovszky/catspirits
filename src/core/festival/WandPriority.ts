@@ -1,7 +1,7 @@
 import { validSword, type SwordFrame } from '../tracking/sword/types';
 
 // Absence reserves the wand briefly, but only a fresh measurement can move it.
-export class MeadowWandPriority {
+export class WandPriority {
   private last = -Infinity;
   private mediaTime?: number;
   private consecutive = 0;

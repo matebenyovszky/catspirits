@@ -92,3 +92,25 @@ it('clears a pending pinch over Pause, after switching hands, or after tracking 
   expect(c.read(672,true)).toBeNull();
   c.hand(hand(NaN),680);expect(c.read(680,true)).toBeNull();
 });
+
+it('uses both palms as a mirrored segment and keeps its tilt when the detector swaps hands',()=>{
+  const controls = new FestivalControls();
+  const observation = (time:number,side:string,x:number,y:number) => ({
+    side, score:.98, points:handFixture(time,false,x,y+.03).landmarks,
+  });
+  const a=observation(100,'Left',.65,.3), b=observation(100,'Right',.25,.5);
+  const pair=(time:number,hands:typeof a[])=>({...handFixture(time),imageAspectRatio:2,hands});
+  for (const [t,hands] of [[100,[a,b]],[140,[b,a]]] as const) {
+    controls.twoHands(pair(t,[...hands]),t);
+    const input=controls.read(t,true)!;
+    expect(input.x).toBeCloseTo(.55); expect(input.y).toBeCloseTo(.4);
+    expect(input.angle).toBeCloseTo(Math.atan(.2/.8)); expect(input.action).toBe(false);
+  }
+  controls.twoHands(pair(170,[a]),170);
+  controls.twoHands(pair(160,[a,b]),171);
+  expect(controls.read(172,true)).toBeNull();
+  controls.twoHands(pair(230,[a,a]),230);
+  expect(controls.read(231,true)).toBeNull();
+  controls.twoHands(pair(260,[a,b]),260);
+  expect(controls.read(700,true)).toBeNull();
+});

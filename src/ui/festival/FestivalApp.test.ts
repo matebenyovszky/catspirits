@@ -366,3 +366,28 @@ it('keeps auto hand input usable after wand tracking fails', async () => {
   start(); await vi.dynamicImportSettled(); advance(48, handSample);
   expect(currentGame().update.mock.lastCall?.[1].x).toBe(.91);
 });
+
+it.each([1,2])('steers Ferry course %i with either two hands or the real wand', async level=>{
+  mount('ferry', level);
+  expect(el('.arc-levels [aria-current=page]').textContent).toBe(level===2?'2. Glow Tunnel':'1. Gates');
+  mode('auto'); start(); await vi.dynamicImportSettled();
+  const pair=()=>{
+    const frame=handFixture(clock);
+    frame.hands=[{side:'Left',score:.98,points:handFixture(clock,false,.7,.33).landmarks},
+      {side:'Right',score:.98,points:handFixture(clock,false,.3,.53).landmarks}];
+    hand.emit?.({frame,x:0,y:0,action:true,overControl:false});
+  };
+  const last=()=>currentGame().update.mock.lastCall?.[1];
+  advance(52,pair);
+  expect(last()?.x).toBeCloseTo(.5); expect(last()?.y).toBeCloseTo(.4);
+  expect(last()?.angle).toBeGreaterThan(.2);
+  advance(5,()=>{wandSample();pair();});
+  expect(last()?.x).toBeCloseTo(level===2?.525:.75); expect(last()?.angle).toBe(0);
+  advance(12,pair);
+  expect(last()?.angle).toBeGreaterThan(.2);
+  expect(last()?.action).toBe(false);
+  el('[data-pause]').click();
+  mode('pair'); start(); await vi.dynamicImportSettled(); advance(50,pair);
+  expect(wand.start).toHaveBeenCalledOnce();
+  expect(last()?.angle).toBeGreaterThan(.2);
+});

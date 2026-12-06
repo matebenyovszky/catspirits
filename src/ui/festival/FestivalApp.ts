@@ -5,7 +5,7 @@ import { cameraFeed } from '../../core/tracking/CameraFeed';
 import { cameraAccessError } from '../../core/tracking/SharedCamera';
 import type { HandNavigation } from '../hand/HandNavigation';
 import { HAND_POINTER_ID } from '../hand/HandPointer';
-import { MeadowWandPriority } from '../../core/festival/MeadowWandPriority';
+import { WandPriority } from '../../core/festival/WandPriority';
 import { FestivalControls } from '../../core/festival/controls';
 import type { FestivalGame, FestivalId } from '../../core/festival/types';
 import { createMission } from '../../core/festival/missions';
@@ -17,20 +17,42 @@ import { accents, description, festivalId, ids, instructions, say, titles } from
 import { DemoReel, demoMarkup } from './DemoReel';
 import './festival.css';
 
-type Mode = 'auto' | 'wand' | 'hand' | 'touch';
+type Mode = 'auto' | 'wand' | 'hand' | 'pair' | 'touch';
 type Phase = 'ready' | 'loading' | 'playing' | 'paused' | 'over';
 const WIDTH = 800, HEIGHT = 560;
 const create = (id:FestivalId, level=1):FestivalGame => id === 'jungle' || id === 'ferry' || id === 'herd' ? createMission(id,level) : createWorkshop(id);
 const link = (id?:FestivalId, level=1) => `?game=arcade&lang=${getLanguage()}${id ? '&mission='+id : ''}${level===2 ? '&level=2' : ''}`;
-const modeName = (mode:Mode) => mode === 'auto' ? say('Automatikus · bot vagy kéz','Automatic · wand or hand','Automatisch · Stab oder Hand') : mode === 'wand' ? say('Jelölőbot','Marker wand','Markierstab') : mode === 'hand' ? say('Kézzel','Hand tracking','Handsteuerung') : say('Egér / érintés','Mouse / touch','Maus / Touch');
+function modeName(mode: Mode, id?: FestivalId): string {
+  switch (mode) {
+    case 'auto': return id==='ferry'
+      ? say('Automatikus · bot vagy két kéz','Automatic · wand or two hands','Automatisch · Stab oder zwei Hände')
+      : say('Automatikus · bot vagy kéz','Automatic · wand or hand','Automatisch · Stab oder Hand');
+    case 'pair': return say('Két kéz · virtuális bot','Two hands · virtual wand','Zwei Hände · virtueller Stab');
+    case 'wand': return say('Jelölőbot','Marker wand','Markierstab');
+    case 'hand': return say('Kézzel','Hand tracking','Handsteuerung');
+    case 'touch': return say('Egér / érintés','Mouse / touch','Maus / Touch');
+  }
+}
+function trackingPrompt(mode: Mode, id: FestivalId): string {
+  if (mode==='auto') return id==='ferry'
+    ? say('Mutasd a botot vagy mindkét kezed','Show the wand or both hands','Zeige den Stab oder beide Hände')
+    : say('Mutasd a kezed vagy a jelölőbotot','Show your hand or wand','Zeige deine Hand oder den Stab');
+  if (mode==='pair') return say('Mutasd mindkét kezed egymástól távol','Show both hands apart','Zeige beide Hände mit Abstand');
+  if (mode==='wand') return say('Mutasd a jelölőbot négy gyűrűjét','Show all four wand rings','Zeige alle vier Ringe');
+  return say('Mutasd a nyitott kezed','Show your open hand','Zeige die offene Hand');
+}
 const bestKey = (id:FestivalId,mode:Mode,level:number) => {
-  const version = id==='herd' ? (level===2 ? 'bridge.v1' : 'v1') : id==='rover' ? 'v1' : 'v2';
+  const version = id==='herd' ? (level===2 ? 'bridge.v1' : 'v1') : id==='rover' ? 'v1' : id==='ferry' && level===2 ? 'tunnel.v1' : 'v2';
   return `catspirits.arcade.${id}.${mode}.${version}`;
 };
 function readBest(id:FestivalId,mode:Mode,level:number): number {
   try { return Math.max(0,Number(localStorage.getItem(bestKey(id,mode,level))) || 0); } catch { return 0; }
 }
 function controlHelp(id:FestivalId,mode:Mode):string {
+  if (mode==='pair' || (id==='ferry' && mode==='auto')) {
+    const pair = say('Tartsd szét a kezed, mintha a bot két végét fognád. Együtt emelve a kompot emeled, külön emelve az egyik végét döntöd.', 'Hold your hands apart like the ends of a wand. Raise both to lift the ferry, or raise one to tilt it.', 'Halte die Hände wie die Enden eines Stabs auseinander. Hebe beide, um die Fähre anzuheben, oder eine, um sie zu neigen.');
+    return mode==='pair' ? pair : say('Ha a jelölőbot látszik, az irányít.', 'A visible marker wand takes control.', 'Ein sichtbarer Markierstab übernimmt die Steuerung.')+' '+pair;
+  }
   if (mode==='auto') return say('Mutasd a jelölőbotot a kamerának a tereléshez. Ha leteszed, a tenyereddel vezethetsz tovább.', 'Show the wand to steer. Put it down to keep herding with your palm.', 'Zeige den Stab zum Lenken. Lege ihn ab, um mit der Handfläche weiterzuspielen.');
   if (mode==='wand') return say('Mutasd a kamerának a puha jelölőbotot. A markolattól a hegye felé két rózsaszín, majd két zöld gyűrű látszódjon.','Show the camera your soft marker wand. From grip to tip the rings are pink, pink, green, green.','Zeige der Kamera den weichen Stab. Vom Griff zur Spitze sind die Ringe rosa, rosa, grün und grün.');
   if (mode==='hand') return say('A tenyereddel célzol, csippentéssel aktiválsz, kézdöntéssel billentesz. A Szünet gombot is csippentéssel választhatod.','Aim with your palm, pinch to act and tilt your hand to balance. Pinch over the Pause button to pause.','Ziele mit der Handfläche, löse mit einer Pinch-Geste aus und neige die Hand zum Balancieren. Pausiere mit einer Pinch-Geste über der Pausentaste.');
@@ -40,7 +62,7 @@ function controlHelp(id:FestivalId,mode:Mode):string {
 export class FestivalApp {
   private readonly abort = new AbortController();
   private readonly id = festivalId(new URLSearchParams(location.search).get('mission'));
-  private readonly level = this.id==='herd' && new URLSearchParams(location.search).get('level')==='2' ? 2 : 1;
+  private readonly level = (this.id==='herd' || this.id==='ferry') && new URLSearchParams(location.search).get('level')==='2' ? 2 : 1;
   private readonly duration = this.id==='jungle' || this.id==='ferry' ? 90 : 75;
   private readonly audio = new ChipAudio(this.id ?? 'jungle');
   private readonly controls = new FestivalControls();
@@ -53,9 +75,10 @@ export class FestivalApp {
   private camera?:BladeCamera;
   private releaseHand?: () => void;
   private phase:Phase='ready';
-  private mode:Mode=this.id==='herd' ? 'auto' : 'wand';
-  private priority = new MeadowWandPriority();
-  private autoSource?: 'hand' | 'wand';
+  private readonly tunnel=this.id==='ferry' && this.level===2;
+  private mode:Mode=this.id==='herd' || this.tunnel ? 'auto' : 'wand';
+  private priority = new WandPriority();
+  private autoSource?: 'hand' | 'wand' | 'pair';
   private remaining=this.duration;
   private countdown=2;
   private raf=0;
@@ -108,19 +131,19 @@ export class FestivalApp {
   }
   private room(id:FestivalId):string {
     const bridge = id === 'herd' && this.level === 2;
-    const modes: Mode[] = id==='herd' ? ['auto','wand','hand','touch'] : ['wand','hand','touch'];
+    const modes: Mode[] = id==='herd' ? ['auto','wand','hand','touch'] : id==='ferry' ? ['auto','wand','pair','hand','touch'] : ['wand','hand','touch'];
     return `<section class="arc-room arc-${id}" data-game-frame style="--accent:${accents[id]}"><div class="arc-top"><a data-route href="${link()}">← Arcade</a><h1>${titles[id]}</h1></div>
       <div class="arc-layout"><section class="arc-arena"><div class="arc-stats"><span>${t('PONT')} <b data-score>0</b></span><span>${say('Idő','Time','Zeit')} <b data-time>${this.duration}</b></span><span>${say('Rekord','Best','Rekord')} <b data-best>0</b></span>
       ${id==='build' ? `<span>${say('Lépés','Tiles','Felder')} <b data-steps>0</b></span>` : ''}
       ${bridge ? `<span>${say('Leesés','Falls','Stürze')} <b data-falls>0</b></span>` : ''}<button type="button" data-pause hidden>${t('Szünet')}</button></div>
       <div class="arc-screen"><canvas data-board width="${WIDTH}" height="${HEIGHT}" tabindex="0" aria-label="${titles[id]}"></canvas>${id==='rover' ? `<canvas data-rover-canvas width="800" height="560" aria-hidden="true" hidden></canvas><div class="arc-rover-hud" data-rover-hud hidden></div>` : ''}<div class="arc-screen-note" data-note role="status" hidden></div></div></section>
-      <aside class="arc-controls"><p class="arc-objective">${description(id)}</p><p>${instructions(id,this.level)}</p>
-      ${id==='herd' ? `<nav class="arc-levels" aria-label="${say('Pálya','Course','Strecke')}">
-        <a data-route href="${link(id)}" ${this.level===1?'aria-current="page"':''}>${say('1. Rét','1. Meadow','1. Wiese')}</a>
-        <a data-route href="${link(id,2)}" ${bridge?'aria-current="page"':''}>${say('2. Híd','2. Bridge','2. Brücke')}</a>
+      <aside class="arc-controls"><p class="arc-objective">${id==='ferry' && this.level===2 ? say('Vidd át Bitet a fényalagúton.','Carry Bit through the glow tunnel.','Bringe Bit durch den Leuchttunnel.') : description(id)}</p><p>${instructions(id,this.level)}</p>
+      ${id==='herd' || id==='ferry' ? `<nav class="arc-levels" aria-label="${say('Pálya','Course','Strecke')}">
+        <a data-route href="${link(id)}" ${this.level===1?'aria-current="page"':''}>${id==='ferry'?say('1. Kapuk','1. Gates','1. Tore'):say('1. Rét','1. Meadow','1. Wiese')}</a>
+        <a data-route href="${link(id,2)}" ${this.level===2?'aria-current="page"':''}>${id==='ferry'?say('2. Fényalagút','2. Glow Tunnel','2. Leuchttunnel'):say('2. Híd','2. Bridge','2. Brücke')}</a>
       </nav>` : ''}
       ${id==='rover' ? `<p data-rover-message role="status" hidden></p>` : ''}
-      <fieldset><legend>${say('Irányítás','Controls','Steuerung')}</legend>${modes.map(mode=>`<label><input type="radio" name="arc-mode" value="${mode}" ${mode===this.mode?'checked':''}>${modeName(mode)}</label>`).join('')}</fieldset>
+      <fieldset><legend>${say('Irányítás','Controls','Steuerung')}</legend>${modes.map(mode=>`<label><input type="radio" name="arc-mode" value="${mode}" ${mode===this.mode?'checked':''}>${modeName(mode,id)}</label>`).join('')}</fieldset>
       <p data-help>${controlHelp(id,this.mode)}</p><button class="arc-start" data-start>${say('Játék indítása','Start game','Spiel starten')} ▸</button>
       <p data-result role="status"></p>${id==='build' || id==='rover' ? `<a data-route class="arc-robot-link" data-robot-link hidden href="?game=robot&level=2&lang=${getLanguage()}">${say('Most irányíts egy robotkart','Pilot a robot arm next','Jetzt einen Roboterarm steuern')} →</a>` : ''}<a data-route class="arc-more" href="${link()}">${say('Másik küldetés','Choose another mission','Andere Mission wählen')} →</a></aside></div></section>`;
   }
@@ -168,7 +191,7 @@ export class FestivalApp {
   private pointer(action:boolean):void {
     this.controls.pointer(this.x,this.y,this.id==='ferry' ? (this.x-.5)*1.5 : 0,action);
   }
-  private selectAutoSource(source: 'hand' | 'wand'): boolean {
+  private selectAutoSource(source: 'hand' | 'wand' | 'pair'): boolean {
     if(this.autoSource===source)return false;
     this.controls.reset();
     this.autoSource=source;
@@ -187,7 +210,7 @@ export class FestivalApp {
       if(this.mode!=='touch') {
         this.message(t('Mozgáskövetés előkészítése…'));
         let ready: boolean;
-        if (this.mode==='hand' || this.mode==='auto') {
+        if (this.mode==='hand' || this.mode==='auto' || this.mode==='pair') {
           const automatic=this.mode==='auto';
           this.releaseHand=this.navigation.capturePlayfield({
             board: this.board!, pause: this.el('[data-pause]'),
@@ -195,7 +218,10 @@ export class FestivalApp {
             receive: sample => {
               const now=performance.now();
               if(generation!==this.generation || (automatic && this.priority.owns(now)))return;
-              if(sample && automatic && this.selectAutoSource('hand')) {
+              if(this.mode==='pair' || (automatic && this.id==='ferry')) {
+                if(automatic && sample?.frame.hands?.length===2)this.selectAutoSource('pair');
+                this.controls.twoHands(sample?.frame ?? null,now);
+              } else if(sample && automatic && this.selectAutoSource('hand')) {
                 this.controls.hand({...sample,action:false},now);
               } else this.controls.hand(sample,now);
             },
@@ -207,15 +233,15 @@ export class FestivalApp {
               const now=performance.now();
               if(this.priority.observe(frame,now)) {
                 this.selectAutoSource('wand');
-                this.controls.sword(frame,now,false);
+                this.controls.sword(frame,now,false,this.tunnel ? 'center' : 'tip');
               } else if(!frame && this.autoSource==='wand')this.controls.sword(null,now,false);
             });
-            // A device without a working colour detector can still herd by hand.
+            // Hand control remains available if the colour detector fails to start.
             void this.camera.start(125).catch(()=>{});
           }
         } else {
           this.camera=new BladeCamera(frame=>{
-            if(generation===this.generation)this.controls.sword(frame,performance.now(),false);
+            if(generation===this.generation)this.controls.sword(frame,performance.now(),false,this.tunnel ? 'center' : 'tip');
           });
           ready=await this.camera.start();
         }
@@ -224,7 +250,7 @@ export class FestivalApp {
       }
       if(generation!==this.generation)return;
       this.phase='playing';this.hud();this.board!.focus({preventScroll:true});
-      if (this.mode === 'hand' || this.mode === 'auto' || this.id === 'paint') this.el('.arc-arena').scrollIntoView?.({block:'start'});
+      if (this.mode === 'hand' || this.mode === 'pair' || this.mode === 'auto' || this.id === 'paint') this.el('.arc-arena').scrollIntoView?.({block:'start'});
       else this.board!.scrollIntoView?.({block:'nearest'});
       this.raf=requestAnimationFrame(now=>this.frame(now));
     } catch(error) {
@@ -235,7 +261,7 @@ export class FestivalApp {
   }
   private halt():void {
     ++this.generation;cancelAnimationFrame(this.raf);this.raf=0;this.previous=0;
-    this.priority=new MeadowWandPriority();this.autoSource=undefined;this.board?.classList.remove('arc-wand-cursor');
+    this.priority=new WandPriority();this.autoSource=undefined;this.board?.classList.remove('arc-wand-cursor');
     this.releaseHand?.();this.releaseHand=undefined;
     this.camera?.stop();this.camera=undefined;this.controls.reset();this.keys.clear();
     this.audio.stop();
@@ -270,7 +296,7 @@ export class FestivalApp {
       if(this.aim){this.aim=undefined;this.draw();}
       this.missingSince ??= now;
       if (!this.wasTracked || now-this.missingSince>=220) {
-        this.message(this.mode==='auto'?say('Mutasd a kezed vagy a jelölőbotot','Show your hand or wand','Zeige deine Hand oder den Stab'):this.mode==='wand'?say('Mutasd a jelölőbot négy gyűrűjét','Show all four wand rings','Zeige alle vier Ringe'):say('Mutasd a nyitott kezed','Show your open hand','Zeige die offene Hand'));
+        this.message(trackingPrompt(this.mode,this.id!));
         if(this.wasTracked)this.audio.stop();
         this.wasTracked=false;
       }
@@ -328,7 +354,7 @@ export class FestivalApp {
     if (this.id==='build') this.el('[data-steps]').textContent=String(steps);
     if (this.id==='herd' && this.level===2) this.el('[data-falls]').textContent=String(falls);
     const active=this.phase==='playing' || this.phase==='loading';
-    this.el('.arc-room').toggleAttribute('data-hand-active',active && (this.mode==='hand' || this.mode==='auto'));
+    this.el('.arc-room').toggleAttribute('data-hand-active',active && (this.mode==='hand' || this.mode==='pair' || this.mode==='auto'));
     if(this.pausedButton!==active || !active) {
       this.el('[data-pause]').hidden=!active;this.el('[data-start]').hidden=active;this.pausedButton=active;
     }
