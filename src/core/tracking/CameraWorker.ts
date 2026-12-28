@@ -8,14 +8,26 @@ type CameraMain = (
   assets: CameraAssets,
 ) => void;
 
-function localUrl(path: string): string {
-  const url = new URL(path, document.baseURI);
-  if (url.origin !== location.origin) throw new Error('Expected local camera assets');
-  return url.href;
+// The first message configures the dedicated worker before its normal handler takes over.
+// Treat asset locations as data and resolve every URL against the worker's own origin.
+function bootstrap(main: CameraMain, makeInput: typeof createPoseImageInput, load: (url: string) => Promise<typeof import('@mediapipe/tasks-vision')>) {
+  self.onmessage = (event: MessageEvent<CameraAssets & { runtimeUrl: string }>) => {
+    if (event.source !== null || (event.origin !== '' && event.origin !== self.location.origin)) return;
+    const { runtimeUrl, ...assets } = event.data;
+    const urls = [runtimeUrl, assets.wasmUrl, assets.modelUrl];
+    if (assets.poseModelUrl !== undefined) urls.push(assets.poseModelUrl);
+    for (const path of urls) {
+      const url = new URL(path);
+      if (url.origin !== self.location.origin || !['https:', 'http:'].includes(url.protocol)) {
+        throw new Error('Expected local camera assets');
+      }
+    }
+    main(() => load(runtimeUrl), makeInput, assets);
+  };
 }
 
-/** Bind the runtime and model URLs at creation. Worker messages only carry options and frames. */
 export function createCameraWorker(main: CameraMain, mode: 'hand' | 'pose', withArm = false): Worker {
+  const localUrl = (path: string) => new URL(path, document.baseURI).href;
   const base = import.meta.env.BASE_URL + 'assets/mediapipe/';
   const pose = localUrl(base + 'pose-lite-v1/pose_landmarker_lite.task');
   const assets: CameraAssets = {
@@ -24,11 +36,12 @@ export function createCameraWorker(main: CameraMain, mode: 'hand' | 'pose', with
     ...(withArm ? { poseModelUrl: pose } : {}),
   };
   // The classic worker needs a native dynamic import without Vite's UI helpers.
-  const runtime = JSON.stringify(localUrl(visionRuntimeUrl));
-  const source = `(${main.toString()})(() => import(${runtime}), ${createPoseImageInput.toString()}, ${JSON.stringify(assets)})`;
+  const source = `(${bootstrap.toString()})(${main.toString()}, ${createPoseImageInput.toString()}, url => import(url))`;
   const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
   try {
-    return new Worker(url, { name: 'camera-' + mode, type: 'classic' });
+    const worker = new Worker(url, { name: 'camera-' + mode, type: 'classic' });
+    worker.postMessage({ ...assets, runtimeUrl: localUrl(visionRuntimeUrl) });
+    return worker;
   } finally {
     URL.revokeObjectURL(url);
   }
