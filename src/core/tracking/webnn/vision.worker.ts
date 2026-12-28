@@ -14,9 +14,13 @@ let handTime = -Infinity,
   bodyTime = -Infinity;
 let cadence = { handMs: 0, bodyMs: 0 };
 
-self.onmessage = async ({ data }: MessageEvent<Request>) => {
+self.onmessage = async (event: MessageEvent<Request>) => {
+  if (event.source !== null || (event.origin !== '' && event.origin !== self.location.origin)) return;
+  const data = event.data;
+  if (data?.type !== 'init' && data?.type !== 'frame') return;
   try {
     if (data.type === 'init') {
+      if (new URL(data.assets).origin !== self.location.origin) throw new Error('Expected local WebNN models');
       context = await openContext();
       if (data.cadence) cadence = data.cadence;
       [hand, body] = await Promise.all([

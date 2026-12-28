@@ -12,8 +12,7 @@ export class PinkGreenComponents implements ColorComponentsBackend {
   private height = 0;
 
   prepare(pixels: Uint8ClampedArray, width: number, height: number): void {
-    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 8 || height < 8
-      || width * height > 640 * 480 || pixels.length !== width * height * 4) throw new RangeError('Invalid foil image');
+    if (pixels.length !== width * height * 4) throw new RangeError('Invalid foil image');
     this.classified = undefined;
     this.resize(width, height);
     this.pixels = pixels;
@@ -26,6 +25,8 @@ export class PinkGreenComponents implements ColorComponentsBackend {
   }
 
   private resize(width: number, height: number): void {
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 8 || height < 8
+      || width * height > 640 * 480) throw new RangeError('Invalid foil dimensions');
     if (width !== this.width || height !== this.height) {
       this.mask = new Uint8Array(width * height); this.queue = new Int32Array(width * height);
       this.width = width; this.height = height;
@@ -52,11 +53,15 @@ export class PinkGreenComponents implements ColorComponentsBackend {
     const blobs: [ColorBlob[], ColorBlob[]] = [[], []];
     for (let y = r.y0; y < r.y1; y++) for (let x = r.x0; x < r.x1; x++) {
       const i = y * w + x, color = mask[i];
-      if (!color) continue;
+      if (color !== 1 && color !== 2) continue;
       let head = 0, tail = 1, sx = 0, sy = 0, x0 = x, x1 = x, y0 = y, y1 = y;
       let sxx=0,sxy=0,syy=0;
       queue[0] = i; mask[i] = 0;
-      const enqueue = (j: number) => { if (mask[j] === color) { mask[j] = 0; queue[tail++] = j; } };
+      const enqueue = (index: number) => {
+        if (!Number.isInteger(index) || index < 0 || index >= mask.length || mask[index] !== color) return;
+        mask.fill(0, index, index + 1);
+        queue[tail++] = index;
+      };
       while (head < tail) {
         const j = queue[head++], py = Math.floor(j / w), px = j - py * w;
         sx += px + .5; sy += py + .5;

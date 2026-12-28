@@ -16,6 +16,7 @@ const canvas = new OffscreenCanvas(1, 1);
 const context = canvas.getContext('2d', { willReadFrequently: true })!;
 let directPixels = new Uint8ClampedArray(0);
 self.onmessage = async (event: MessageEvent<{ bitmap?: ImageBitmap; frame?: VideoFrame; timestampMs: number; nativePixels?: boolean }>) => {
+  if (event.source !== null || (event.origin !== '' && event.origin !== self.location.origin)) return;
   const { bitmap, frame, timestampMs, nativePixels = true } = event.data;
   try {
     await ready;

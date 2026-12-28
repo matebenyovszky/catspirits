@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PinkGreenComponents } from './PinkGreenComponents';
 import { ColorWandDetector } from './ColorWandDetector';
 const W = 320, H = 240;
 function picture(markers: [number, number, number, number, number[]][] = [[100, 100, 6, 12, [240, 20, 200]], [155, 80, 6, 12, [20, 220, 230]]]) {
@@ -47,4 +48,16 @@ describe('ColorWandDetector', () => {
     expect(detector.detect(picture(), 999999, 999999, 110).frame).toBeNull();
     expect(new ColorWandDetector().detect(picture([[100, 100, 3, 5, [240, 20, 200]], [105, 100, 3, 5, [20, 220, 230]]]), W, H, 0).frame).toBeNull();
   });
+});
+
+it('checks classification dimensions and ignores labels outside the two foil colours', () => {
+  const components = new PinkGreenComponents();
+  expect(() => components.prepareMask(new Uint8Array(64), -8, -8)).toThrow(RangeError);
+  const mask = new Uint8Array(32 * 32);
+  mask.fill(255, 65, 72);
+  mask.fill(1, 97, 104);
+  components.prepareMask(mask, 32, 32);
+  const [pink, green] = components.components({x0:0, y0:0, x1:32, y1:32});
+  expect(pink).toHaveLength(1);
+  expect(green).toEqual([]);
 });

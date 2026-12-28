@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { createVisionWorker, type Delegate } from './webnn/factory';
-import visionRuntimeUrl from "@mediapipe/tasks-vision?url";
+import { createCameraWorker, type CameraAssets } from './CameraWorker';
 import { createPoseImageInput } from './PoseImageInput';
 import type { PoseFrame } from "./types";
 
@@ -17,11 +17,11 @@ export type PoseWorkerMessage =
  * All runtime dependencies of this function must stay inside its body because
  * the function is serialized into the worker, never executed on the UI thread.
  */
-export function poseWorkerMain(loadRuntime: (url: string) => Promise<typeof import("@mediapipe/tasks-vision")>, makeInput: typeof createPoseImageInput) {
+export function poseWorkerMain(loadRuntime: () => Promise<typeof import("@mediapipe/tasks-vision")>, makeInput: typeof createPoseImageInput, assets: CameraAssets) {
   type Vision = typeof import("@mediapipe/tasks-vision");
   type Detector = import("@mediapipe/tasks-vision").PoseLandmarker;
   type Request =
-    | { type: "init"; runtimeUrl: string; wasmUrl: string; modelUrl: string; delegate: "GPU" | "CPU" }
+    | { type: "init"; delegate: "GPU" | "CPU" }
     | { type: "frame"; id: number; timestampMs: number; bitmap: ImageBitmap; videoFrame?: never }
     | { type: "frame"; id: number; timestampMs: number; videoFrame: VideoFrame; width: number; height: number; bitmap?: never };
   const scope = self as unknown as {
@@ -31,16 +31,19 @@ export function poseWorkerMain(loadRuntime: (url: string) => Promise<typeof impo
   let detector: Detector | undefined;
   const prepareInput = makeInput();
   scope.onmessage = async (event) => {
+    // Dedicated workers receive port messages with an empty origin and null source.
+    if (event.source !== null || (event.origin !== '' && event.origin !== self.location.origin)) return;
     const request = event.data;
+    if (request?.type !== 'init' && request?.type !== 'frame') return;
     try {
       if (request.type === "init") {
-        const runtime: Vision = await loadRuntime(request.runtimeUrl);
+        const runtime: Vision = await loadRuntime();
         const files = await runtime.FilesetResolver.forVisionTasks(
-          request.wasmUrl
+          assets.wasmUrl
         );
         detector = await runtime.PoseLandmarker.createFromOptions(files, {
           baseOptions: {
-            modelAssetPath: request.modelUrl,
+            modelAssetPath: assets.modelUrl,
             delegate: request.delegate
           },
           canvas: new OffscreenCanvas(640, 480),
@@ -79,19 +82,7 @@ export function poseWorkerMain(loadRuntime: (url: string) => Promise<typeof impo
 
 export function createPoseWorker(delegate: Delegate): Worker {
   if (delegate === 'WebNN') return createVisionWorker({ body:true });
-  // Keep the native import in generated worker source: Vite dev otherwise adds
-  // an injectQuery helper from the UI module, which does not exist in the worker.
-  const source = `(${poseWorkerMain.toString()})(url => import(url), ${createPoseImageInput.toString()})`;
-  const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
-  try {
-    const worker = new Worker(url, { name: "camera-pose", type: "classic" });
-    worker.postMessage({
-      type: "init", delegate, runtimeUrl: new URL(visionRuntimeUrl, document.baseURI).href,
-      wasmUrl: new URL(`${import.meta.env.BASE_URL}assets/mediapipe/runtime-0.10.32/`, document.baseURI).href,
-      modelUrl: new URL(`${import.meta.env.BASE_URL}assets/mediapipe/pose-lite-v1/pose_landmarker_lite.task`, document.baseURI).href,
-    });
-    return worker;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  const worker = createCameraWorker(poseWorkerMain, 'pose');
+  worker.postMessage({ type: 'init', delegate });
+  return worker;
 }

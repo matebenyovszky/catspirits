@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { createVisionWorker, type Delegate } from './webnn/factory';
-import visionRuntimeUrl from "@mediapipe/tasks-vision?url";
+import { createCameraWorker, type CameraAssets } from './CameraWorker';
 import { createPoseImageInput } from './PoseImageInput';
 import type { PoseFrame } from "./types";
 
@@ -19,11 +19,11 @@ export type HandWorkerMessage =
  * All runtime dependencies of this function must stay inside its body because
  * the function is serialized into the worker, never executed on the UI thread.
  */
-export function handWorkerMain(loadRuntime: (url: string) => Promise<typeof import("@mediapipe/tasks-vision")>, makeInput: typeof createPoseImageInput) {
+export function handWorkerMain(loadRuntime: () => Promise<typeof import("@mediapipe/tasks-vision")>, makeInput: typeof createPoseImageInput, assets: CameraAssets) {
   type Vision = typeof import("@mediapipe/tasks-vision");
   type Detector = import("@mediapipe/tasks-vision").HandLandmarker;
   type Request =
-    | { type: "init"; runtimeUrl: string; wasmUrl: string; modelUrl: string; poseModelUrl?: string; maxHands?: 2; cadence?: Cadence; delegate: "GPU" | "CPU" }
+    | { type: "init"; maxHands?: 2; cadence?: Cadence; delegate: "GPU" | "CPU" }
     | { type: "frame"; id: number; timestampMs: number; bitmap: ImageBitmap; videoFrame?: never }
     | { type: "frame"; id: number; timestampMs: number; videoFrame: VideoFrame; width: number; height: number; bitmap?: never };
   const scope = self as unknown as {
@@ -39,18 +39,21 @@ export function handWorkerMain(loadRuntime: (url: string) => Promise<typeof impo
   let lastHand = -Infinity;
   let result: ReturnType<Detector['detectForVideo']> | undefined;
   scope.onmessage = async (event) => {
+    // Dedicated workers receive port messages with an empty origin and null source.
+    if (event.source !== null || (event.origin !== '' && event.origin !== self.location.origin)) return;
     const request = event.data;
+    if (request?.type !== 'init' && request?.type !== 'frame') return;
     try {
       if (request.type === "init") {
-        const runtime: Vision = await loadRuntime(request.runtimeUrl);
+        const runtime: Vision = await loadRuntime();
         const files = await runtime.FilesetResolver.forVisionTasks(
-          request.wasmUrl
+          assets.wasmUrl
         );
         maxHands = request.maxHands ?? 1;
         cadence = request.cadence ?? cadence;
         detector = await runtime.HandLandmarker.createFromOptions(files, {
           baseOptions: {
-            modelAssetPath: request.modelUrl,
+            modelAssetPath: assets.modelUrl,
             delegate: request.delegate
           },
           canvas: new OffscreenCanvas(640, 480),
@@ -60,8 +63,8 @@ export function handWorkerMain(loadRuntime: (url: string) => Promise<typeof impo
           minHandPresenceConfidence: 0.55,
           minTrackingConfidence: 0.6
         });
-        if (request.poseModelUrl) pose = await runtime.PoseLandmarker.createFromOptions(files, {
-          baseOptions: { modelAssetPath: request.poseModelUrl, delegate: request.delegate },
+        if (assets.poseModelUrl) pose = await runtime.PoseLandmarker.createFromOptions(files, {
+          baseOptions: { modelAssetPath: assets.poseModelUrl, delegate: request.delegate },
           canvas: new OffscreenCanvas(640, 480), runningMode: 'VIDEO', numPoses: 1,
           minPoseDetectionConfidence: .55, minPosePresenceConfidence: .55, minTrackingConfidence: .55, outputSegmentationMasks: false
         });
@@ -111,20 +114,7 @@ export function handWorkerMain(loadRuntime: (url: string) => Promise<typeof impo
 
 export function createHandWorker(delegate: Delegate, withArm = false, maxHands: 1 | 2 = 1, cadence?: Cadence): Worker {
   if (delegate === 'WebNN') return createVisionWorker({ hand:true, body:withArm, maxHands, cadence });
-  // Keep the native import in generated worker source: Vite dev otherwise adds
-  // an injectQuery helper from the UI module, which does not exist in the worker.
-  const source = `(${handWorkerMain.toString()})(url => import(url), ${createPoseImageInput.toString()})`;
-  const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
-  try {
-    const worker = new Worker(url, { name: "camera-hand", type: "classic" });
-    worker.postMessage({
-      type: "init", delegate, ...(maxHands === 2 ? { maxHands } : {}), ...(cadence ? { cadence } : {}), runtimeUrl: new URL(visionRuntimeUrl, document.baseURI).href,
-      wasmUrl: new URL(`${import.meta.env.BASE_URL}assets/mediapipe/runtime-0.10.32/`, document.baseURI).href,
-      ...(withArm ? { poseModelUrl: new URL(`${import.meta.env.BASE_URL}assets/mediapipe/pose-lite-v1/pose_landmarker_lite.task`, document.baseURI).href } : {}),
-      modelUrl: new URL(`${import.meta.env.BASE_URL}assets/mediapipe/hand-full-v1/hand_landmarker.task`, document.baseURI).href,
-    });
-    return worker;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  const worker = createCameraWorker(handWorkerMain, 'hand', withArm);
+  worker.postMessage({ type: 'init', delegate, maxHands, cadence });
+  return worker;
 }
