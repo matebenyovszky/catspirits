@@ -22,7 +22,7 @@
     "audit:dependencies": "npm audit --audit-level=moderate"
   },
   "dependencies": {
-    "@mediapipe/tasks-vision": "1.1.1",
+    "@mediapipe/tasks-vision": "1.5.0",
     "three": "^0.186.1"
   },
   "devDependencies": {
